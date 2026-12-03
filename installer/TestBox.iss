@@ -1,6 +1,6 @@
 #define AppName "TestBox GUI"
 #ifndef AppVersion
-#define AppVersion "1.0.34"
+#define AppVersion "1.0.35"
 #endif
 #define AppPublisher "TestBox"
 #define AppExeName "TestBox-GUI.exe"
