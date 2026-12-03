@@ -958,6 +958,8 @@ class Plugin:
         if command != "sql.codecheck":
             fail("不支持的命令")
         params = copy.deepcopy(params)
+        if params.get("mapping_mode") == "file" and params.get("mapping_input"):
+            params.setdefault("mapping_source", "separate_file")
         dialect = validate_configuration(params)
         params.setdefault("run_id", self.context.task.id)
         if not isinstance(params["run_id"], str) or not params["run_id"] or len(params["run_id"]) > 128:

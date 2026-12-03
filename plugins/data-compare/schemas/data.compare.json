@@ -1,4 +1,6 @@
 {
+  "x-ui": {"action": "比对数据", "primary": ["left", "right", "mode", "keys"]},
+  "x-cli-inputs": ["left", "right"],
   "type": "object",
   "required": [],
   "properties": {

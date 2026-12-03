@@ -1,8 +1,15 @@
 """Schema-declared asynchronous parsing preview; all parsing stays in Host."""
 from __future__ import annotations
 import json
+from threading import Event
 from PySide6 import QtCore, QtWidgets
 from testbox.core.runtime import Runtime
+
+
+OPTION_DEFAULTS = {
+    "format": "auto", "encoding": "utf-8-sig", "record_separator": "auto", "quotechar": '"',
+    "header_row": 1, "start_row": 0, "has_header": True,
+}
 
 
 class PreviewSignals(QtCore.QObject):
@@ -14,12 +21,13 @@ class PreviewWorker(QtCore.QRunnable):
         super().__init__()
         self.root, self.command, self.params = root, command, params
         self.signals = PreviewSignals()
+        self.cancel_event = Event()
 
     def run(self):
         try:
             runtime = Runtime(self.root)
             try:
-                task, result = runtime.run(self.command, self.params)
+                task, result = runtime.run(self.command, self.params, cancel_event=self.cancel_event)
                 self.signals.finished.emit(task, result)
             finally:
                 runtime.close()
@@ -29,21 +37,23 @@ class PreviewWorker(QtCore.QRunnable):
 
 class ParsingPreviewPanel(QtWidgets.QGroupBox):
     """Editors synchronize options back to the command's existing Schema form."""
+    taskRequested = QtCore.Signal(str)
+    busyChanged = QtCore.Signal(bool)
+
     def __init__(self, runtime, root, form, metadata, parent=None):
-        super().__init__("导入与解析预览（只读，可调整后重新解析）", parent)
+        super().__init__("解析预览", parent)
         self.runtime, self.root, self.form, self.metadata = runtime, root, form, metadata
         self.worker = None
         self.editors = []
+        self.source_settings = []
         self.last_task_id = ""
         self.revision = 0
         self.request_revision = -1
         self.syncing = False
         self._disposed = False
         layout = QtWidgets.QVBoxLayout(self)
-        help_label = QtWidgets.QLabel("先选择输入文件或填写 SQL，再调整解析配置。预览通过真实任务执行，不修改原文件；预览前 20 行不代表仅校验前 20 行。")
-        help_label.setWordWrap(True)
-        layout.addWidget(help_label)
         self.sources = QtWidgets.QTabWidget()
+        self.sources.setDocumentMode(True)
         layout.addWidget(self.sources)
         try:
             initial = form.get_values()
@@ -51,7 +61,21 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
             initial = {}
         for source in metadata.get("sources", []):
             pane = QtWidgets.QWidget()
-            fields = QtWidgets.QFormLayout(pane)
+            pane_layout = QtWidgets.QVBoxLayout(pane)
+            pane_layout.setContentsMargins(0, 4, 0, 0)
+            toolbar = QtWidgets.QHBoxLayout()
+            settings_toggle = QtWidgets.QPushButton("解析设置")
+            settings_toggle.setCheckable(True)
+            toolbar.addWidget(settings_toggle)
+            button = QtWidgets.QPushButton(f"预览{source.get('label', '输入')}")
+            toolbar.addWidget(button)
+            toolbar.addStretch()
+            pane_layout.addLayout(toolbar)
+            settings = QtWidgets.QWidget()
+            settings.hide()
+            fields = QtWidgets.QFormLayout(settings)
+            pane_layout.addWidget(settings)
+            settings_toggle.toggled.connect(settings.setVisible)
             options = initial.get(source.get("options", ""), {}) or {}
             editors = {}
             formats = QtWidgets.QComboBox()
@@ -69,7 +93,7 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
                     ("width_unit", "定宽计量", "characters 或 bytes"),
                     ("columns", "无表头字段名", 'JSON 数组，如 ["编号","姓名","金额"]'),
                     ("json_path", "JSON 数据路径", "data.rows，留空使用根对象")):
-                default = {"encoding":"utf-8-sig", "record_separator":"auto", "quotechar":'"'}.get(key, "")
+                default = OPTION_DEFAULTS.get(key, "")
                 value = options.get(key, default)
                 editor = QtWidgets.QLineEdit((json.dumps(value, ensure_ascii=False) if isinstance(value, list) else str(value)).replace("\r",r"\r").replace("\n",r"\n").replace("\t",r"\t"))
                 editor.setPlaceholderText(placeholder)
@@ -85,17 +109,32 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
             header.setChecked(options.get("has_header", True))
             editors["has_header"] = header
             fields.addRow("表头模式", header)
-            button = QtWidgets.QPushButton(f"解析预览：{source.get('label', '输入')}")
             button.clicked.connect(lambda _checked=False, s=source, e=editors: self.preview(s, e))
-            fields.addRow(button)
             self.sources.addTab(pane, source.get("label", "输入"))
             self.editors.append((source, editors, button))
+            self.source_settings.append((source, settings_toggle, settings))
             for editor in editors.values():
                 signal = editor.currentTextChanged if isinstance(editor, QtWidgets.QComboBox) else editor.textChanged if isinstance(editor, QtWidgets.QLineEdit) else editor.valueChanged if isinstance(editor, QtWidgets.QSpinBox) else editor.toggled
                 signal.connect(self._changed)
         self.status = QtWidgets.QLabel("尚未预览")
+        self.status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        result_actions = QtWidgets.QHBoxLayout()
+        self.result_details = QtWidgets.QPushButton("来源位置与解析详情")
+        self.result_details.setCheckable(True)
+        self.result_details.hide()
+        self.task_button = QtWidgets.QPushButton("查看任务")
+        self.task_button.hide()
+        self.task_button.clicked.connect(lambda: self.taskRequested.emit(self.last_task_id))
+        self.cancel_button = QtWidgets.QPushButton("取消预览")
+        self.cancel_button.hide()
+        self.cancel_button.clicked.connect(self.cancel)
+        result_actions.addWidget(self.result_details)
+        result_actions.addWidget(self.task_button)
+        result_actions.addWidget(self.cancel_button)
+        result_actions.addStretch()
+        layout.addLayout(result_actions)
         self.batch_items = []
         self.item_selector = QtWidgets.QComboBox()
         self.item_selector.setVisible(False)
@@ -105,10 +144,13 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setMinimumHeight(160)
         self.table.setMaximumHeight(300)
+        self.table.hide()
         layout.addWidget(self.table)
         self.raw = QtWidgets.QPlainTextEdit()
         self.raw.setReadOnly(True)
         self.raw.setMaximumHeight(140)
+        self.raw.hide()
+        self.result_details.toggled.connect(self.raw.setVisible)
         layout.addWidget(self.raw)
         for source, editors, _button in self.editors:
             if source.get("options") in form.fields:
@@ -122,6 +164,20 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
                 if signal is not None:
                     signal.connect(self._changed)
                     break
+        for selector, _keys in form.source_groups:
+            selector.currentIndexChanged.connect(self._changed)
+        self._sync_source_settings()
+
+    def _sync_source_settings(self):
+        active = self.form._active_keys()
+        for source, toggle, settings in self.source_settings:
+            visible = source.get("options") in active
+            toggle.setVisible(visible)
+            settings.setVisible(visible and toggle.isChecked())
+
+    def set_primary_preview(self):
+        for _source, _editors, button in self.editors:
+            button.hide()
 
     def dispose(self):
         self._disposed = True
@@ -140,8 +196,7 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
         except ValueError:
             return
         for name, editor in editors.items():
-            default = {"format":"auto", "encoding":"utf-8-sig", "record_separator":"auto",
-                       "quotechar":'"', "header_row":1, "start_row":0, "has_header":True}.get(name, "")
+            default = OPTION_DEFAULTS.get(name, "")
             value = options.get(name, default)
             blocker = QtCore.QSignalBlocker(editor)
             if isinstance(editor, QtWidgets.QComboBox):
@@ -155,9 +210,22 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
             del blocker
 
     def _changed(self, *_args):
+        self._sync_source_settings()
+        if self.syncing:
+            return
         self.revision += 1
-        self.status.setText("配置或输入已改变，旧预览已失效，请重新预览")
+        if self.worker or self.last_task_id:
+            self.status.setText("配置或输入已改变，旧预览已失效，请重新预览")
+        else:
+            self.status.setText("尚未预览")
+        self._clear_results()
+
+    def _clear_results(self):
         self.table.setRowCount(0)
+        self.table.hide()
+        self.result_details.setChecked(False)
+        self.result_details.hide()
+        self.task_button.hide()
         self.raw.clear()
         self.batch_items = []
         self.item_selector.clear()
@@ -173,9 +241,16 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
             options = dict(values.get(key) or {})
             direct_text = bool(values.get(source.get("text", ""))) and not values.get(source.get("input", ""))
             for name, editor in editors.items():
-                if direct_text and name != "format":
+                if direct_text:
                     continue
-                value = editor.currentText() if isinstance(editor, QtWidgets.QComboBox) else editor.text() if isinstance(editor, QtWidgets.QLineEdit) else editor.value() if isinstance(editor, QtWidgets.QSpinBox) else editor.isChecked()
+                if isinstance(editor, QtWidgets.QComboBox):
+                    value = editor.currentText()
+                elif isinstance(editor, QtWidgets.QLineEdit):
+                    value = editor.text()
+                elif isinstance(editor, QtWidgets.QSpinBox):
+                    value = editor.value()
+                else:
+                    value = editor.isChecked()
                 if name in {"delimiter", "sheet", "sheets", "widths", "width_unit", "columns", "json_path"} and value == "":
                     options.pop(name, None)
                 else:
@@ -184,8 +259,10 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
                             value = json.loads(value)
                         except ValueError:
                             raise ValueError(f"{name} 必须为有效 JSON 数组") from None
-                    options[name] = value
-            updates[key] = options
+                    if name in options or value != OPTION_DEFAULTS.get(name):
+                        options[name] = value
+            if not direct_text:
+                updates[key] = options
         self.syncing = True
         try:
             self.form.set_values(updates)
@@ -213,18 +290,35 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
                 params["input_mode"] = values.get(source["mode"], "sql")
             if "sql_column" in values:
                 params["sql_column"] = values["sql_column"]
+            if not any(params.get(key) for key in ("input", "inputs", "text")):
+                raise ValueError("请先选择文件或粘贴 SQL。")
             command = self.metadata["command"]
-            params = self.runtime.validate_params(command, params)
-            self._changed()  # Never retain a previous successful table on a new failure.
-            self.worker = PreviewWorker(self.root, command, params)
-            self.request_revision = self.revision
-            self.worker.signals.finished.connect(self._finished)
-            for _s, _e, button in self.editors:
-                button.setEnabled(False)
-            self.status.setText("正在解析完整输入，等待 Host 返回…")
-            QtCore.QThreadPool.globalInstance().start(self.worker)
+            self.run_preview(command, self.runtime.validate_params(command, params))
         except Exception as error:
+            self._clear_results()
             self.status.setText(f"预览未启动：{error}")
+
+    def run_preview(self, command, params):
+        if self.worker is not None:
+            return
+        self._clear_results()
+        self.sources.setVisible(bool(self.sources.count()))
+        self.worker = PreviewWorker(self.root, command, params)
+        self.request_revision = self.revision
+        self.worker.signals.finished.connect(self._finished)
+        for _source, _editors, button in self.editors:
+            button.setEnabled(False)
+        self.busyChanged.emit(True)
+        self.cancel_button.setEnabled(True)
+        self.cancel_button.show()
+        self.status.setText("正在解析…")
+        QtCore.QThreadPool.globalInstance().start(self.worker)
+
+    def cancel(self):
+        if self.worker:
+            self.worker.cancel_event.set()
+            self.cancel_button.setEnabled(False)
+            self.status.setText("正在取消预览…")
 
     @QtCore.Slot(str, object)
     def _finished(self, task, result):
@@ -232,12 +326,18 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
         if self._disposed:
             self.deleteLater()
             return
+        self.busyChanged.emit(False)
+        self.cancel_button.hide()
         for _s, _e, button in self.editors:
             button.setEnabled(True)
+        self.last_task_id = task
+        self.task_button.setVisible(bool(task))
         if self.request_revision != self.revision:
             self.status.setText("输入或配置在解析期间已改变，本次预览已失效（任务已记录），请重新预览")
             return
-        self.last_task_id = task
+        if not isinstance(result, dict) and result.status == "cancelled":
+            self.status.setText("预览已取消")
+            return
         if isinstance(result, dict) or (result.status != "success" and not result.data.get("batch")):
             message = result.get("error") if isinstance(result, dict) else result.message
             self.status.setText(f"解析失败：{message}；任务 {task or '未创建'}")
@@ -265,10 +365,12 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
 
     def _select_batch_item(self, index):
         self.table.setRowCount(0)
+        self.table.hide()
         self.raw.clear()
         if not 0 <= index < len(self.batch_items):
             return
         item = self.batch_items[index]
+        self.result_details.show()
         self.raw.setPlainText(json.dumps(item, ensure_ascii=False, indent=2)[:20000])
         if not item.get("preview_file"):
             return
@@ -283,6 +385,8 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
 
     def _render_data(self, data):
         columns, rows = data.get("columns", []), data.get("rows", [])
+        self.table.setVisible(bool(columns))
+        self.result_details.show()
         self.table.setColumnCount(len(columns))
         self.table.setHorizontalHeaderLabels([str(column) for column in columns])
         self.table.setRowCount(min(len(rows), 100))

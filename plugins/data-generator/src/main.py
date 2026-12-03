@@ -839,6 +839,8 @@ class Plugin:
     def _source_schema(self, params: dict) -> list[dict]:
         source = Path(params["source_file"])
         source_format = params.get("source_format")
+        if source_format is None:
+            source_format = {".ddl": "sql"}.get(source.suffix.lower(), source.suffix.lower().removeprefix("."))
         if source_format == "sql":
             return sql_tables(source)
         if source_format in {"excel", "xlsx"}:
@@ -847,7 +849,7 @@ class Plugin:
             return json_tables(source)
         if source_format == "csv":
             return csv_tables(source)
-        raise PluginError("INVALID_PARAMS", "source_file 需要 source_format=sql、json、csv 或 xlsx")
+        raise PluginError("INVALID_PARAMS", "无法识别字段结构文件格式，请指定 source_format=sql、json、csv 或 xlsx")
 
     def _rules(self, params: dict) -> list[dict]:
         self._source_table = params.get("table") or params.get("sql_table")

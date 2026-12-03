@@ -1,4 +1,6 @@
 {
+  "x-ui": {"action": "预览结构", "primary": ["input", "input_mode"], "inline-preview": true},
+  "x-cli-inputs": ["input"],
   "type": "object",
   "properties": {
     "input": {

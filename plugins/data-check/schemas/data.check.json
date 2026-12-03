@@ -1,4 +1,6 @@
 {
+  "x-ui": {"action": "检查数据", "primary": ["input", "rules"]},
+  "x-cli-inputs": ["input"],
   "type": "object",
   "required": [
     "rules"

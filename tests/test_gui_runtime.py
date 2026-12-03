@@ -175,6 +175,34 @@ class GuiRuntimeTests(unittest.TestCase):
             generic.set_values({"items": value})
             self.assertEqual(generic.get_values()["items"], value)
 
+    def test_quick_generator_and_visual_quality_rule_use_real_plugins(self):
+        from testbox.gui_editors import RuleDialog
+
+        self.window.navigate_to_command("data.mock")
+        form = self.window.page_form.form_widget
+        self.assertTrue(form.validate_locally()[0])
+        task, result = self.window.runtime.run("data.mock", form.get_values())
+        self.assertEqual(result.status, "success", result.message)
+        rows = json.loads(self.window.runtime.get_task_output_path(task, result.files[0]).read_text())
+        self.assertEqual(len(rows), 10)
+
+        data = self.root / "duplicates.csv"
+        data.write_text("id\n001\n001\n", encoding="utf-8")
+        self.window.navigate_to_command("data.check", {"input": str(data)})
+        form = self.window.page_form.form_widget
+        editor = form.fields["rules"][1]
+        dialog = RuleDialog(editor, {})
+        dialog.kind.setCurrentIndex(dialog.kind.findData("unique"))
+        dialog.editors["fields"].setText("id")
+        dialog._save()
+        editor.setText(json.dumps([dialog.result_value]))
+        self.assertTrue(form.validate_locally()[0])
+        task, result = self.window.runtime.run("data.check", form.get_values())
+        self.assertEqual(result.status, "success", result.message)
+        self.assertFalse(result.data["passed"])
+        self.window.navigate_to_task_result(task)
+        self.assertEqual(self.window.page_result.status_main_text.text(), "数据质量未通过")
+
     def test_legacy_rules_history_reruns_as_fields_without_losing_values(self):
         params = {"count": 2, "format": "json", "seed": 7, "rules": [{
             "name": "only", "generator": "constant", "options": {"value": "EXPECTED"},
@@ -359,6 +387,19 @@ class GuiRuntimeTests(unittest.TestCase):
         self.assertIn("result_scope", values)
         self.assertNotIn("file_layout", values)
         self.assertIn("xlsx", form._file_filter("test_plan_input", schema["properties"]["test_plan_input"]))
+
+    def test_tall_form_scrolls_without_clipping_input_controls(self):
+        self.window.resize(1100, 700)
+        self.window.navigate_to_command("sql.codecheck")
+        self.app.processEvents()
+        view = self.window.page_form
+        form = view.form_widget
+        self.assertGreater(view.form_scroll.verticalScrollBar().maximum(), 0)
+        for key, (_kind, control) in form.fields.items():
+            container = form.field_containers[key]
+            if container.isVisible():
+                with self.subTest(field=key):
+                    self.assertLessEqual(control.geometry().bottom(), container.contentsRect().bottom())
 
     def test_missing_file_is_inline_validation_not_task_execution(self):
         self.window.navigate_to_command("sql.parse", {

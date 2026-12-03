@@ -71,6 +71,30 @@ def parse_scalar_options(values: list[str]) -> list[str]:
     return pairs
 
 
+def parse_run_params(runtime: Runtime, arguments: argparse.Namespace, extra: list[str]) -> dict[str, Any]:
+    paths = []
+    for value in extra:
+        if value.startswith("--"):
+            break
+        paths.append(value)
+    params = parse_params(arguments.set + parse_scalar_options(extra[len(paths):]), arguments.params_file)
+    if not paths:
+        return params
+    schema = runtime.get_command_schema(arguments.command)
+    fields = schema.get("x-cli-inputs")
+    properties = schema.get("properties", {})
+    if not isinstance(fields, list) or any(
+        not isinstance(field, str) or properties.get(field, {}).get("format") != "file-path"
+        for field in fields
+    ) or len(fields) != len(set(fields)) or len(paths) > len(fields):
+        raise ValueError("此命令不接受这么多文件路径，请用 --set 参数名=文件路径。")
+    for field, path in zip(fields, paths):
+        if field in params:
+            raise ValueError(f"文件参数 {field} 已提供，请只指定一次。")
+        params[field] = path
+    return params
+
+
 def _json_flag(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help="以 JSON 输出")
 
@@ -107,7 +131,9 @@ def build_parser() -> argparse.ArgumentParser:
     package.add_argument("--output", required=True)
     _json_flag(package)
 
-    run = sub.add_parser("run")
+    run = sub.add_parser(
+        "run", description="运行工具。常用命令支持在命令名后直接写文件路径，例如 run sql.parse schema.sql。",
+    )
     run.add_argument("command")
     run.add_argument("--set", action="append", default=[])
     run.add_argument("--params-file")
@@ -323,8 +349,8 @@ def main() -> None:
             emit_value({"removed": removed, "before": arguments.before}, as_json=as_json, text=f"已清理 {removed} 个任务工作区")
             return
 
-        params = parse_params(arguments.set + parse_scalar_options(unknown), arguments.params_file)
         try:
+            params = parse_run_params(runtime, arguments, unknown)
             task_id, result = runtime.run(arguments.command, params)
         except LookupError as error:
             raise CliFailure(ErrorCode.COMMAND_NOT_FOUND, str(error), int(ExitCode.USAGE)) from error

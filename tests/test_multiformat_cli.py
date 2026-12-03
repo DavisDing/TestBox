@@ -17,7 +17,7 @@ class MultiformatCliTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name)
-        for plugin in ('data-preview','data-check','data-compare','schema-diff'):
+        for plugin in ('data-preview','data-check','data-compare','schema-diff','sql-parser','sql-select'):
             shutil.copytree(ROOT/'plugins'/plugin,self.root/'plugins'/plugin,ignore=shutil.ignore_patterns('__pycache__'))
         self.env={key:value for key,value in os.environ.items() if not key.startswith('TESTBOX_')}
         self.env.update({'PYTHONPATH':str(ROOT),'PYTHONDONTWRITEBYTECODE':'1','HOME':str(self.root/'home'),
@@ -35,6 +35,28 @@ class MultiformatCliTests(unittest.TestCase):
         self.assertEqual(result['status'],'success',result)
         self.assertTrue(result['files'])
         return result
+
+    def test_positional_paths_and_default_sql_output(self):
+        ddl = self.root / "table definition.sql"
+        ddl.write_text("CREATE TABLE orders (id INTEGER);", encoding="utf-8")
+        cli = [sys.executable, "-m", "testbox.cli", "--json", "run"]
+
+        def run(*args):
+            return subprocess.run(
+                [*cli, *args], cwd=self.root, env=self.env, capture_output=True,
+                text=True, encoding="utf-8", timeout=30,
+            )
+
+        parsed = run("sql.parse", str(ddl))
+        self.assertEqual(parsed.returncode, 0, parsed.stderr)
+        result = json.loads(parsed.stdout)
+        output = Path(result["workspace"]) / "output" / result["files"][0]
+        self.assertEqual(output.suffix, ".json")
+        selected = run("sql.select", str(output))
+        self.assertEqual(selected.returncode, 0, selected.stderr)
+        duplicate = run("sql.parse", str(ddl), "--set", f"input={ddl}")
+        self.assertEqual(duplicate.returncode, 2)
+        self.assertIn("只指定一次", duplicate.stderr)
 
     def test_cross_format_preview_compare_and_check(self):
         txt=self.root/'a.txt'; data=self.root/'b.json'

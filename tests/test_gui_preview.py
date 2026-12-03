@@ -75,6 +75,40 @@ class GuiPreviewTests(unittest.TestCase):
         self.assertEqual(self.window.page_form.form_widget.get_values()["options"]["delimiter"],"||")
         self.assertEqual(p.read_text(),"id||value<EOR>001||A<EOR>002||B<EOR>")
 
+    def test_primary_preview_keeps_samples_in_workbench_and_links_to_history(self):
+        path = self.root / "sample.csv"
+        path.write_text("id\n001\n002\n", encoding="utf-8")
+        self.window.navigate_to_command("data.preview", {"input": str(path), "sample_rows": 1})
+        view = self.window.page_form
+        panel = view.preview_panel
+        self.assertFalse(panel.table.isVisible())
+        self.assertTrue(view.form_widget.field_containers["inputs"].isHidden())
+        QtTest.QTest.mouseClick(view.submit_btn, QtCore.Qt.MouseButton.LeftButton)
+        self.await_preview(panel)
+        self.assertEqual(self.window.stack.currentIndex(), 1)
+        self.assertEqual(panel.table.rowCount(), 1)
+        self.assertEqual(panel.table.item(0, 0).text(), "001")
+        self.assertEqual(self.window.runtime.get_task_result(panel.last_task_id)["data"]["row_count"], 2)
+        QtTest.QTest.mouseClick(panel.task_button, QtCore.Qt.MouseButton.LeftButton)
+        self.assertEqual(self.window.page_result.current_task_id, panel.last_task_id)
+
+    def test_source_switch_retains_drafts_but_submits_only_selected_mode(self):
+        path = self.root / "sample.sql"
+        sql = "CREATE TABLE sample (id INT);"
+        path.write_text(sql, encoding="utf-8")
+        self.window.navigate_to_command("sql.preview", {"input": str(path), "options": {"encoding": "utf-8"}})
+        form = self.window.page_form.form_widget
+        selector, _keys = form.source_groups[0]
+        selector.setCurrentIndex(selector.findData("text"))
+        form.fields["text"][1].setPlainText(sql)
+        self.assertNotIn("input", form.get_values())
+        self.assertNotIn("options", form.get_values())
+        self.assertEqual(form.get_values()["text"], sql)
+        selector.setCurrentIndex(selector.findData("input"))
+        self.assertNotIn("text", form.get_values())
+        self.assertEqual(form.get_values()["input"], str(path))
+        self.assertEqual(form.get_values()["options"]["encoding"], "utf-8")
+
     def test_compare_and_sql_diff_preview_map_both_batch_sides_to_inputs(self):
         for command, suffix, content in (
             ("data.compare", ".csv", "id,value\n001,A\n"),
@@ -177,7 +211,8 @@ class GuiPreviewTests(unittest.TestCase):
         self.await_preview(panel)
         self.assertGreater(panel.table.rowCount(),0)
         self.assertNotIn("失败",panel.status.text())
-        form.fields["left_mode"][1].setCurrentText("structure")
+        mode = form.fields["left_mode"][1]
+        mode.setCurrentIndex(mode.findData("structure"))
         self.assertIn("失效",panel.status.text())
         self.assertEqual(panel.table.rowCount(),0)
 
@@ -276,7 +311,7 @@ class GuiPreviewTests(unittest.TestCase):
         with patch.object(FileDialog,'getExistingDirectory',return_value=str(directory)):
             picker._add_directory()
         self.assertEqual([Path(p).name for p in picker.get_paths()],['a.json','b.csv'])
-        self.assertIn('失效',self.window.page_form.preview_panel.status.text())
+        self.assertEqual("尚未预览", self.window.page_form.preview_panel.status.text())
 
     def test_navigation_and_reset_do_not_accumulate_preview_panels(self):
         from testbox.gui_preview import ParsingPreviewPanel

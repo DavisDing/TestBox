@@ -31,7 +31,9 @@ testbox run data.mock --set count=100 --set format=csv --set seed=10001 --set 'f
 
 SQL DDL 会读取字段类型、长度/精度、主键、唯一、自增、可空、默认值、外键和注释，并据此自动选择生成器；一个 SQL 文件可以包含多张表，使用 `source_table` 选择要生成的表。GUI 的“解析并展示表结构”会展示表名、字段名、数据库类型和字段属性，并允许逐字段修改生成器与 `options`。Excel 字段清单支持 `field/name`、`type`、`comment`、`generator`、`options`、`unique`、`primary_key`、`auto_increment`、`nullable`、`nullable_rate` 列；增加 `table/table_name/表名` 列即可在同一个文件中分组多张表，没有表名列时使用文件名作为表名。`preview: true` 只解析并返回表结构，不生成数据。
 
-`sql.parse` 的 JSON、CSV、XLSX 输出也可以直接作为 `data.mock` 的 `source_file`，无需插件间直接 import：将上游任务的 `output/<task-id>.<format>` 作为当前任务输入，并设置对应的 `source_format`（`json`、`csv` 或 `xlsx`）。字段清单包含多张表时必须设置 `source_table`；单表输入会自动使用解析出的表名作为 SQL 输出的默认表名。`excel` 是历史兼容别名，等同于 `xlsx`。例如：
+`sql.parse` 的 JSON、CSV、XLSX 输出也可直接作为 `data.mock` 的 `source_file`。按扩展名识别格式，也可显式指定 `source_format`。字段清单包含多张表时，在桌面端选择表，或在 CLI 中指定 `source_table`。单表输入会使用解析出的表名作为 SQL 输出的默认表名。`excel` 等同于 `xlsx`。
+
+桌面端可直接生成 10 条 JSON 客户测试数据，也可切换到自定义字段、导入结构或导入 JSON 规则集。CLI 可运行 `testbox run data.mock --template retail_customer`，或将结构文件路径写在命令后。
 
 ```text
 testbox run sql.parse --input ./schema.sql --format json

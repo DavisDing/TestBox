@@ -1,12 +1,14 @@
 {
+  "x-ui": {"action": "生成测试证据", "primary": ["input", "interactive", "screenshots"]},
+  "x-cli-inputs": ["input"],
   "type": "object",
   "required": ["input"],
   "properties": {
-    "input": {"type": "string", "format": "file-path", "description": "测试用例 Excel（.xlsx/.xlsm）"},
+    "input": {"type": "string", "format": "file-path", "description": "测试用例 Excel（.xlsx/.xlsm）", "x-file-filter": "Excel 文件 (*.xlsx *.xlsm);;所有文件 (*.*)", "title": "测试用例工作簿"},
     "interactive": {"type": "boolean", "default": true, "description": "默认启动逐条截图与标注窗口；设为 false 才使用 screenshots 批处理"},
-    "screenshots": {"type": "array", "items": {"type": "string", "format": "file-path"}, "description": "批处理模式截图；仅当 interactive=false 时使用，按待执行项顺序排列"},
+    "screenshots": {"type": "array", "items": {"type": "string", "format": "file-path"}, "description": "批处理模式截图；仅当 interactive=false 时使用，按待执行项顺序排列", "x-file-filter": "截图 (*.png *.jpg *.jpeg);;所有文件 (*.*)"},
     "row_indexes": {"type": "array", "items": {"type": "integer"}, "description": "每张截图对应的 Excel 行号"},
-    "existing_reports": {"type": "array", "items": {"type": "string", "format": "file-path"}, "description": "可选的已有 Word 报告，用于继续追加"},
+    "existing_reports": {"type": "array", "items": {"type": "string", "format": "file-path"}, "description": "可选的已有 Word 报告，用于继续追加", "x-file-filter": "Word 报告 (*.docx);;所有文件 (*.*)"},
     "column_mapping": {"type": "object", "description": "可选的角色到表头名称映射", "additionalProperties": true},
     "status": {"type": "string", "description": "回写到测试结果列的状态"},
     "update_excel": {"type": "boolean", "default": true},

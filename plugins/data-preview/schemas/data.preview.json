@@ -1,4 +1,6 @@
 {
+  "x-ui": {"action": "预览数据", "primary": ["input"], "inline-preview": true},
+  "x-cli-inputs": ["input"],
   "type": "object",
   "required": [],
   "properties": {

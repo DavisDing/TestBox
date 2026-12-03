@@ -42,7 +42,7 @@ class Plugin:
         display["raw_rows"] = [{key: display_value(value) for key, value in row.items()} for row in data["raw_rows"]]
         display["display_bounded"] = True
         display["display_cell_limit"] = 120
-        return Result("success", f"已完整解析 {len(dataset['rows'])} 行，预览前 {sample} 行",
+        return Result("success", f"已完整解析 {data['row_count']} 行，显示 {len(data['rows'])} 行样本",
                       display, [name], dataset["warnings"])
 
     def destroy(self):

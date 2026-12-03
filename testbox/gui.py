@@ -47,8 +47,6 @@ from testbox.gui_files import FileDialog
 from testbox.gui_theme import THEME_LABELS, apply_theme, build_stylesheet, read_theme, theme_color
 
 
-# Schema 字段与枚举值统一使用“中文说明 + 英文键名/原始值”的展示方式。
-# 英文键名仍保留，便于用户与 CLI、插件文档和任务结果对应。
 PARAMETER_LABELS = {
     "inputs": "批量输入文件", "left_inputs": "左侧批量文件", "right_inputs": "右侧批量文件", "batch": "批次配对配置",
     "left": "左侧 / 预期文件", "right": "右侧 / 实际文件",
@@ -64,7 +62,7 @@ PARAMETER_LABELS = {
     "format": "输出格式",
     "seed": "随机种子",
     "template": "数据模板",
-    "rules": "字段规则",
+    "rules": "检查规则",
     "rule_set": "规则集文件",
     "source_file": "来源文件",
     "source_format": "来源格式",
@@ -92,7 +90,8 @@ PARAMETER_LABELS = {
     "status": "测试结果状态",
     "update_excel": "回写 Excel",
     "include_unmatched": "包含未匹配项",
-    "interactive": "交互式截图",
+    "interactive": "截图方式",
+    "update_excel": "生成已更新状态的 Excel 副本",
     "image_width_inches": "报告图片宽度",
 }
 
@@ -146,15 +145,6 @@ class FormInputError(ValueError):
         self.field = field
 
 
-TYPE_LABELS = {
-    "string": "文本",
-    "integer": "整数",
-    "number": "数字",
-    "boolean": "开关",
-    "array": "列表",
-    "object": "对象",
-}
-
 SOURCE_LABELS = {"bundled": "内置", "user": "用户安装", "local": "本地目录"}
 
 PARAMETER_LABELS.update({
@@ -170,6 +160,9 @@ PARAMETER_LABELS.update({
     "null_token": "专用空值标记", "numeric_text_policy": "数字单元格转文本策略", "max_sql_bytes": "SQL最大字节数",
 })
 ENUM_LABELS.update({
+    "mode": {"position": "按行顺序", "key": "按主键", "multiset": "忽略行顺序"},
+    **{key: {"sql": "SQL 语句", "structure": "字段清单"} for key in ("left_mode", "right_mode", "input_mode")},
+    "sql_engine": {"sqlite": "SQLite", "postgresql": "PostgreSQL", "mysql": "MySQL", "mariadb": "MariaDB", "sqlserver": "SQL Server", "oracle": "Oracle", "trino": "Trino"},
     "mapping_mode": {"database": "数据库码值表", "file": "文件码值表"},
     "mapping_source": {"same_workbook": "同一工作簿", "separate_file": "独立文件"},
     "file_layout": {"separate_relations": "独立Sheet或不重叠表块", "combined_rows": "同Sheet合并明细"},
@@ -476,12 +469,15 @@ class SingleFilePicker(QtWidgets.QWidget):
         super().__init__(parent)
         self.filter_str = filter_str
         self._path = ""
+        self.setAcceptDrops(True)
 
         layout = QtWidgets.QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
 
         self.line_edit = QtWidgets.QLineEdit()
+        self.line_edit.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
+        self.line_edit.setAcceptDrops(False)
         self.line_edit.setPlaceholderText(placeholder)
         self.line_edit.setReadOnly(False)
         self.line_edit.textEdited.connect(self._on_text_edited)
@@ -496,12 +492,20 @@ class SingleFilePicker(QtWidgets.QWidget):
         self.btn_clear.clicked.connect(self.clear)
         self.btn_clear.setVisible(False)
 
-        self.file_info_lbl = QtWidgets.QLabel("")
-        self.file_info_lbl.setObjectName("mutedText")
-
         layout.addWidget(self.line_edit, 1)
         layout.addWidget(self.btn_browse)
         layout.addWidget(self.btn_clear)
+
+    def dragEnterEvent(self, event):
+        urls = event.mimeData().urls()
+        if len(urls) == 1 and urls[0].isLocalFile() and Path(urls[0].toLocalFile()).is_file():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        urls = event.mimeData().urls()
+        if len(urls) == 1 and urls[0].isLocalFile() and Path(urls[0].toLocalFile()).is_file():
+            self.set_path(urls[0].toLocalFile())
+            event.acceptProposedAction()
 
     def _choose_file(self):
         directory = self.line_edit.text().strip().strip("'\"")
@@ -572,6 +576,7 @@ class MultiFilesPicker(QtWidgets.QWidget):
         super().__init__(parent)
         self.filter_str = filter_str
         self._paths: list[str] = []
+        self.setAcceptDrops(True)
 
         layout = QtWidgets.QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -580,15 +585,15 @@ class MultiFilesPicker(QtWidgets.QWidget):
         btn_bar = QtWidgets.QHBoxLayout()
         btn_bar.setSpacing(8)
 
-        self.btn_add = QtWidgets.QPushButton("➕ 添加文件…")
+        self.btn_add = QtWidgets.QPushButton("添加文件…")
         self.btn_add.setObjectName("secondaryButton")
         self.btn_add.clicked.connect(self._add_files)
 
-        self.btn_remove = QtWidgets.QPushButton("➖ 移除选中")
+        self.btn_remove = QtWidgets.QPushButton("移除")
         self.btn_remove.setObjectName("smallButton")
         self.btn_remove.clicked.connect(self._remove_selected)
 
-        self.btn_clear = QtWidgets.QPushButton("全部清空")
+        self.btn_clear = QtWidgets.QPushButton("清空")
         self.btn_clear.setObjectName("smallButton")
         self.btn_clear.clicked.connect(self.clear)
 
@@ -597,7 +602,7 @@ class MultiFilesPicker(QtWidgets.QWidget):
 
         btn_bar.addWidget(self.btn_add)
         if allow_directory:
-            self.btn_directory = QtWidgets.QPushButton("添加文件夹内数据文件…")
+            self.btn_directory = QtWidgets.QPushButton("添加文件夹…")
             self.btn_directory.setObjectName("secondaryButton")
             self.btn_directory.clicked.connect(self._add_directory)
             btn_bar.addWidget(self.btn_directory)
@@ -608,18 +613,32 @@ class MultiFilesPicker(QtWidgets.QWidget):
 
         self.list_widget = QtWidgets.QListWidget()
         self.list_widget.setSelectionMode(QtWidgets.QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.list_widget.setFixedHeight(120)
+        self.list_widget.setMaximumHeight(120)
 
         layout.addLayout(btn_bar)
         layout.addWidget(self.list_widget)
+        self._sync_list()
+
+    @staticmethod
+    def _dropped_paths(event):
+        urls = event.mimeData().urls()
+        paths = [url.toLocalFile() for url in urls if url.isLocalFile()]
+        return paths if len(paths) == len(urls) and all(Path(path).is_file() for path in paths) else []
+
+    def dragEnterEvent(self, event):
+        if self._dropped_paths(event):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        files = self._dropped_paths(event)
+        if files:
+            self.set_paths(list(dict.fromkeys([*self._paths, *files])))
+            event.acceptProposedAction()
 
     def _add_files(self):
         files, _ = FileDialog.getOpenFileNames(self, "选择多个文件", "", self.filter_str, options=_file_dialog_options())
         if files:
-            for f in files:
-                if f not in self._paths:
-                    self._paths.append(f)
-            self._sync_list()
+            self.set_paths(list(dict.fromkeys([*self._paths, *files])))
 
     def _add_directory(self):
         directory = FileDialog.getExistingDirectory(self, "选择文件夹（仅当前层，不递归）", "", options=_file_dialog_options())
@@ -674,6 +693,9 @@ class MultiFilesPicker(QtWidgets.QWidget):
             item.setData(QtCore.Qt.ItemDataRole.UserRole, path_str)
             self.list_widget.addItem(item)
         self.count_label.setText(f"已选择 {len(self._paths)} 个文件")
+        self.list_widget.setVisible(bool(self._paths))
+        self.btn_remove.setVisible(bool(self._paths))
+        self.btn_clear.setVisible(bool(self._paths))
         self.valueChanged.emit(self._paths)
 
 
@@ -894,37 +916,35 @@ class DataMockForm(QtWidgets.QWidget):
         form.setSpacing(10)
         self.count_spin = QtWidgets.QSpinBox()
         self.count_spin.setRange(1, 100000)
-        self.count_spin.setValue(10)
+        self.count_spin.setValue(self.schema["properties"]["count"].get("default", 10))
         self.format_combo = QtWidgets.QComboBox()
         for label, key in [("JSON", "json"), ("CSV", "csv"), ("Excel", "xlsx"), ("TXT", "txt"), ("SQL", "sql"), ("ZIP 数据包", "zip")]:
             self.format_combo.addItem(label, key)
+        self.format_combo.setCurrentIndex(max(0, self.format_combo.findData(self.schema["properties"]["format"].get("default"))))
         self.seed_edit = QtWidgets.QLineEdit()
         self.seed_edit.setPlaceholderText("留空则每次随机")
         self.table_edit = QtWidgets.QLineEdit()
         self.table_edit.setPlaceholderText("可选，例如 user_info")
         form.addRow(self._label("生成条数"), self.count_spin)
         form.addRow(self._label("输出格式"), self.format_combo)
-        form.addRow(self._label("随机种子"), self.seed_edit)
-        form.addRow(self._label("输出表名"), self.table_edit)
         layout.addWidget(basic)
 
         mode_box = QtWidgets.QGroupBox("表结构来源")
         mode_form = QtWidgets.QFormLayout(mode_box)
         self.mode_combo = QtWidgets.QComboBox()
-        self.mode_combo.addItem("自定义字段（默认）", "fields")
-        self.mode_combo.addItem("快捷模板", "template")
-        self.mode_combo.addItem("导入 SQL / Excel 表结构", "source")
+        self.mode_combo.addItem("自定义字段", "fields")
+        self.mode_combo.addItem("使用模板", "template")
+        self.mode_combo.addItem("导入字段结构", "source")
+        self.mode_combo.addItem("导入规则集", "rule-set")
         self.mode_combo.currentIndexChanged.connect(self._on_mode_changed)
         mode_form.addRow(self._label("配置模式"), self.mode_combo)
         layout.addWidget(mode_box)
 
-        self.stack = QtWidgets.QStackedWidget()
         custom_page = QtWidgets.QWidget()
         custom_layout = QtWidgets.QVBoxLayout(custom_page)
         custom_layout.setContentsMargins(0, 0, 0, 0)
         self.fields_editor = DataMockFieldsEditor()
         custom_layout.addWidget(self.fields_editor)
-        self.stack.addWidget(custom_page)
 
         template_page = QtWidgets.QWidget()
         template_form = QtWidgets.QFormLayout(template_page)
@@ -932,16 +952,15 @@ class DataMockForm(QtWidgets.QWidget):
         for label, key in [("客户数据", "retail_customer"), ("账户数据", "account"), ("商品数据", "product"), ("交易数据", "transaction")]:
             self.template_combo.addItem(label, key)
         template_form.addRow(self._label("选择模板"), self.template_combo)
-        self.stack.addWidget(template_page)
 
         source_page = QtWidgets.QWidget()
         source_layout = QtWidgets.QVBoxLayout(source_page)
         source_layout.setContentsMargins(0, 0, 0, 0)
         source_form = QtWidgets.QFormLayout()
         self.source_format_combo = QtWidgets.QComboBox()
-        self.source_format_combo.addItem("SQL DDL（支持多表）", "sql")
-        self.source_format_combo.addItem("Excel 字段清单", "excel")
-        self.source_picker = SingleFilePicker("选择 SQL 或 Excel 字段清单…", "SQL / Excel 文件 (*.sql *.ddl *.xlsx);;所有文件 (*.*)")
+        for label, key in [("SQL", "sql"), ("Excel", "excel"), ("CSV", "csv"), ("JSON", "json")]:
+            self.source_format_combo.addItem(label, key)
+        self.source_picker = SingleFilePicker("选择字段结构文件", "字段结构文件 (*.sql *.ddl *.xlsx *.csv *.json);;所有文件 (*.*)")
         self.source_picker.valueChanged.connect(self._on_source_path_changed)
         self.source_format_combo.currentIndexChanged.connect(self._on_source_format_changed)
         source_form.addRow(self._label("导入类型"), self.source_format_combo)
@@ -952,7 +971,9 @@ class DataMockForm(QtWidgets.QWidget):
         self.preview_btn.setObjectName("secondaryButton")
         self.preview_btn.clicked.connect(self._preview_source)
         action_row.addWidget(self.preview_btn)
-        self.preview_status = QtWidgets.QLabel("导入后可查看表名、字段名、类型，并逐字段调整生成规则")
+        self.preview_status = QtWidgets.QLabel()
+        self.preview_status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.preview_status.setWordWrap(True)
         self.preview_status.setObjectName("mutedText")
         action_row.addWidget(self.preview_status, 1)
         source_layout.addLayout(action_row)
@@ -966,11 +987,21 @@ class DataMockForm(QtWidgets.QWidget):
         self.import_fields_editor = DataMockFieldsEditor()
         self.import_fields_editor.setEnabled(False)
         source_layout.addWidget(self.import_fields_editor)
-        self.stack.addWidget(source_page)
-        layout.addWidget(self.stack)
+        rule_set_page = QtWidgets.QWidget()
+        rule_set_layout = QtWidgets.QFormLayout(rule_set_page)
+        self.rule_set_picker = SingleFilePicker("选择 JSON 规则集", "JSON 文件 (*.json);;所有文件 (*.*)")
+        rule_set_layout.addRow(self._label("规则集文件"), self.rule_set_picker)
+        self.mode_pages = (custom_page, template_page, source_page, rule_set_page)
+        for page in self.mode_pages:
+            layout.addWidget(page)
 
-        output_box = QtWidgets.QGroupBox("输出高级设置")
+        output_toggle = QtWidgets.QPushButton("高级设置")
+        output_toggle.setCheckable(True)
+        layout.addWidget(output_toggle, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+        output_box = QtWidgets.QWidget()
         output_form = QtWidgets.QFormLayout(output_box)
+        output_form.addRow(self._label("随机种子"), self.seed_edit)
+        output_form.addRow(self._label("输出表名"), self.table_edit)
         self.sql_dialect_combo = QtWidgets.QComboBox()
         for label, key in [("MySQL", "mysql"), ("PostgreSQL", "postgresql"), ("SQL Server", "sqlserver"), ("Oracle", "oracle"), ("SQLite", "sqlite")]:
             self.sql_dialect_combo.addItem(label, key)
@@ -993,12 +1024,39 @@ class DataMockForm(QtWidgets.QWidget):
         output_form.addRow("", self.sql_transaction_check)
         output_form.addRow(self._label("TXT 分隔符"), self.txt_delimiter_edit)
         output_form.addRow("", self.txt_header_check)
+        self.zip_formats = {
+            key: QtWidgets.QCheckBox(label) for key, label in
+            (("json", "JSON"), ("csv", "CSV"), ("xlsx", "Excel"), ("txt", "TXT"), ("sql", "SQL"))
+        }
+        zip_choices = QtWidgets.QWidget()
+        zip_layout = QtWidgets.QHBoxLayout(zip_choices)
+        zip_layout.setContentsMargins(0, 0, 0, 0)
+        for key, check in self.zip_formats.items():
+            check.setChecked(key in {"json", "csv"})
+            zip_layout.addWidget(check)
+        output_form.addRow(self._label("压缩包格式"), zip_choices)
+        def sync_output_options():
+            selected = self.format_combo.currentData()
+            sql = selected == "sql" or selected == "zip" and self.zip_formats["sql"].isChecked()
+            txt = selected == "txt" or selected == "zip" and self.zip_formats["txt"].isChecked()
+            for control in (self.sql_dialect_combo, self.sql_table_edit, self.sql_batch_spin, self.sql_create_check, self.sql_transaction_check):
+                output_form.setRowVisible(control, sql)
+            for control in (self.txt_delimiter_edit, self.txt_header_check):
+                output_form.setRowVisible(control, txt)
+            output_form.setRowVisible(zip_choices, selected == "zip")
+        self.format_combo.currentIndexChanged.connect(sync_output_options)
+        for check in self.zip_formats.values():
+            check.toggled.connect(sync_output_options)
+        output_toggle.toggled.connect(output_box.setVisible)
+        output_box.hide()
+        sync_output_options()
         layout.addWidget(output_box)
         layout.addStretch()
-        self.stack.setCurrentIndex(0)
+        self.mode_combo.setCurrentIndex(1)
 
     def _on_mode_changed(self, index: int):
-        self.stack.setCurrentIndex(index)
+        for page_index, page in enumerate(self.mode_pages):
+            page.setVisible(page_index == index)
         if self.mode_combo.currentData() == "source" and self.imported_tables:
             self._sync_import_editor()
 
@@ -1007,6 +1065,10 @@ class DataMockForm(QtWidgets.QWidget):
             return
         self._clear_imported_tables()
         if path and self.mode_combo.currentData() == "source":
+            suffix = Path(path).suffix.lower()
+            kind = {".sql": "sql", ".ddl": "sql", ".xlsx": "excel", ".csv": "csv", ".json": "json"}.get(suffix)
+            if kind:
+                self.source_format_combo.setCurrentIndex(self.source_format_combo.findData(kind))
             QtCore.QTimer.singleShot(0, self._preview_source)
 
     def _on_source_format_changed(self, _index: int):
@@ -1040,7 +1102,7 @@ class DataMockForm(QtWidgets.QWidget):
             return
         path = self.source_picker.get_path()
         if not path:
-            QtWidgets.QMessageBox.warning(self, "无法解析", "请先选择 SQL 或 Excel 表结构文件")
+            self.preview_status.setText("请先选择字段结构文件。")
             return
         if self.runtime is None:
             QtWidgets.QMessageBox.critical(self, "无法解析", "当前界面未连接 Runtime")
@@ -1059,16 +1121,14 @@ class DataMockForm(QtWidgets.QWidget):
         self._preview_worker = None
         self._set_preview_busy(False)
         if result.status != "success":
-            self.preview_status.setText("解析失败")
-            QtWidgets.QMessageBox.critical(self, "表结构解析失败", result.message)
+            self.preview_status.setText(f"解析失败：{result.message}")
             return
         self._set_imported_tables(result.data.get("tables") or [])
 
     def _on_preview_failed(self, _command: str, error: str, _elapsed: float):
         self._preview_worker = None
         self._set_preview_busy(False)
-        self.preview_status.setText("解析失败")
-        QtWidgets.QMessageBox.critical(self, "表结构解析失败", error)
+        self.preview_status.setText(f"解析失败：{error}")
 
     def _set_imported_tables(self, tables: list[dict[str, Any]]):
         valid = [item for item in tables if item.get("name") and isinstance(item.get("fields"), list)]
@@ -1124,6 +1184,8 @@ class DataMockForm(QtWidgets.QWidget):
             params["fields"] = self.fields_editor.get_values()
         elif mode == "template":
             params["template"] = self.template_combo.currentData()
+        elif mode == "rule-set":
+            params["rule_set"] = self.rule_set_picker.get_path()
         else:
             self._save_import_editor()
             imported_fields = self.imported_table_fields.get(self.selected_import_table) or []
@@ -1134,9 +1196,17 @@ class DataMockForm(QtWidgets.QWidget):
             else:
                 params["source_file"] = self.source_picker.get_path()
                 params["source_format"] = self.source_format_combo.currentData()
-        params.update({"sql_dialect": self.sql_dialect_combo.currentData(), "sql_batch_size": self.sql_batch_spin.value(), "sql_transaction": self.sql_transaction_check.isChecked(), "sql_create_table": self.sql_create_check.isChecked(), "txt_delimiter": self.txt_delimiter_edit.text() or "|", "txt_header": self.txt_header_check.isChecked()})
-        if self.sql_table_edit.text().strip():
-            params["sql_table"] = self.sql_table_edit.text().strip()
+        output = params["format"]
+        zip_formats = [key for key, check in self.zip_formats.items() if check.isChecked()] if output == "zip" else []
+        if output == "zip":
+            params["zip_formats"] = zip_formats
+        if output == "sql" or "sql" in zip_formats:
+            params.update(sql_dialect=self.sql_dialect_combo.currentData(), sql_batch_size=self.sql_batch_spin.value(),
+                          sql_transaction=self.sql_transaction_check.isChecked(), sql_create_table=self.sql_create_check.isChecked())
+            if self.sql_table_edit.text().strip():
+                params["sql_table"] = self.sql_table_edit.text().strip()
+        if output == "txt" or "txt" in zip_formats:
+            params.update(txt_delimiter=self.txt_delimiter_edit.text() or "|", txt_header=self.txt_header_check.isChecked())
         return params
 
     def set_values(self, values: dict[str, Any]):
@@ -1150,8 +1220,15 @@ class DataMockForm(QtWidgets.QWidget):
             self.mode_combo.setCurrentIndex(0); self.fields_editor.set_values(values.get("rules") or [])
         elif values.get("template"):
             self.mode_combo.setCurrentIndex(1); self.template_combo.setCurrentIndex(max(0, self.template_combo.findData(values["template"])))
+        elif values.get("rule_set"):
+            self.mode_combo.setCurrentIndex(3)
+            self.rule_set_picker.set_path(str(values["rule_set"]))
         elif values.get("source_file"):
-            self.mode_combo.setCurrentIndex(2); self.source_picker.set_path(str(values["source_file"])); self.source_format_combo.setCurrentIndex(max(0, self.source_format_combo.findData(values.get("source_format", "sql"))))
+            self.mode_combo.setCurrentIndex(2)
+            self.source_picker.set_path(str(values["source_file"]))
+            kind = values.get("source_format")
+            if kind:
+                self.source_format_combo.setCurrentIndex(max(0, self.source_format_combo.findData("excel" if kind == "xlsx" else kind)))
         if "sql_dialect" in values: self.sql_dialect_combo.setCurrentIndex(max(0, self.sql_dialect_combo.findData(values["sql_dialect"])))
         if "sql_table" in values: self.sql_table_edit.setText(str(values["sql_table"]))
         if "sql_batch_size" in values: self.sql_batch_spin.setValue(int(values["sql_batch_size"]))
@@ -1159,20 +1236,27 @@ class DataMockForm(QtWidgets.QWidget):
         if "sql_create_table" in values: self.sql_create_check.setChecked(bool(values["sql_create_table"]))
         if "txt_delimiter" in values: self.txt_delimiter_edit.setText(str(values["txt_delimiter"]))
         if "txt_header" in values: self.txt_header_check.setChecked(bool(values["txt_header"]))
+        if "zip_formats" in values:
+            for key, check in self.zip_formats.items():
+                check.setChecked(key in values["zip_formats"])
 
     def validate_locally(self) -> tuple[bool, str]:
         try:
             values = self.get_values()
         except ValueError as error:
             return False, str(error)
-        if values["format"] == "txt" and len(values.get("txt_delimiter", "")) != 1:
+        if "txt_delimiter" in values and len(values["txt_delimiter"]) != 1:
             return False, "TXT 分隔符必须是一个字符"
+        if values["format"] == "zip" and not values["zip_formats"]:
+            return False, "请在高级设置中选择压缩包内的格式。"
         mode = self.mode_combo.currentData()
         if mode == "fields":
             return self.fields_editor.validate()
+        if mode == "rule-set" and not Path(values["rule_set"]).expanduser().is_file():
+            return False, "请选择有效的 JSON 规则集文件。"
         if mode == "source":
             if not self.source_picker.get_path().strip():
-                return False, "请选择要导入的 SQL 或 Excel 表结构文件"
+                return False, "请选择要导入的字段结构文件。"
             if not self.imported_table_fields.get(self.selected_import_table):
                 return False, "请先点击“解析并展示表结构”，并确认导入表包含字段"
             return self.import_fields_editor.validate()
@@ -1196,12 +1280,18 @@ class DynamicSchemaForm(QtWidgets.QWidget):
         self.field_containers: dict[str, QtWidgets.QWidget] = {}
         self.error_labels: dict[str, QtWidgets.QLabel] = {}
         self.advanced_keys: set[str] = set()
+        self.source_groups: list[tuple[QtWidgets.QComboBox, tuple[str, ...]]] = []
+        self.file_only_fields: dict[str, set[str]] = {}
         self._init_ui()
         if self.command_name == "sql.codecheck":
             for key in ("mapping_mode", "mapping_source", "file_layout", "output_mode", "statement_layout"):
-                self.fields[key][1].currentIndexChanged.connect(self._sync_codecheck_fields)
+                self.fields[key][1].currentIndexChanged.connect(self._sync_fields)
             self.fields["mapping_source"][1].setCurrentIndex(self.fields["mapping_source"][1].findData("separate_file"))
-            self._sync_codecheck_fields()
+        elif self.command_name == "evidence.build":
+            self.fields["interactive"][1].currentIndexChanged.connect(self._sync_fields)
+        elif self.command_name == "data.compare":
+            self.fields["mode"][1].currentIndexChanged.connect(self._sync_fields)
+        self._sync_fields()
 
     def _codecheck_active_keys(self) -> set[str]:
         active = set(self.fields)
@@ -1226,45 +1316,77 @@ class DynamicSchemaForm(QtWidgets.QWidget):
             active.discard("union_batch_size")
         return active
 
-    def _sync_codecheck_fields(self):
+    def _active_keys(self):
         active = self._codecheck_active_keys()
+        if self.command_name == "evidence.build" and self.fields["interactive"][1].currentData():
+            active -= {"screenshots", "row_indexes", "include_unmatched"}
+        if self.command_name == "data.compare" and self.fields["mode"][1].currentData() != "key":
+            active.discard("keys")
+        for selector, keys in self.source_groups:
+            selected = selector.currentData()
+            if selected in keys:
+                active.difference_update(key for key in keys if key != selected)
+                active.difference_update(self.file_only_fields.get(selected, ()))
+        return active
+
+    def _sync_fields(self):
+        active = self._active_keys()
         for key, container in self.field_containers.items():
             container.setVisible(key in active)
+
+    def _create_source_group(self, source, keys, properties):
+        group = QtWidgets.QGroupBox(source.get("label", "输入"))
+        layout = QtWidgets.QVBoxLayout(group)
+        selector = QtWidgets.QComboBox()
+        selector.setAccessibleName(f"{group.title()}方式")
+        choices = ((source.get("input"), "单个文件"), (source.get("inputs"), "多个文件或文件夹"), (source.get("text"), "粘贴 SQL"))
+        for key, label in choices:
+            if key in keys:
+                selector.addItem(label, key)
+        layout.addWidget(selector, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+        for key in keys:
+            layout.addWidget(self._create_field_widget(key, properties[key], False, show_label=False))
+        if source.get("text") in keys:
+            self.file_only_fields[source["text"]] = {
+                source[role] for role in ("mode", "options") if source.get(role) in properties
+            }
+        self.source_groups.append((selector, keys))
+        selector.currentIndexChanged.connect(self._sync_fields)
+        return group
 
     def _init_ui(self):
         main_layout = QtWidgets.QVBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(16)
+        main_layout.setSpacing(12)
 
         properties: dict[str, dict] = self.schema.get("properties", {})
         required_keys: list[str] = self.schema.get("required", [])
 
-        # 分类为基础参数和高级参数
-        basic_props = {}
-        advanced_props = {}
-
-        # 启发式归类：如果是必填项、或常用核心参数（count, format, input, template）归为基础参数；其余归为高级
-        for key, spec in properties.items():
-            if (
-                key in required_keys
-                or (self.command_name == "sql.codecheck" and key in {"output_mode", "statement_layout", "defaults", "mapping_source", "mapping_input", "code_table"})
-                or key in ("count", "format", "input", "inputs", "left", "right", "left_inputs", "right_inputs", "dialect", "template", "seed", "rules", "interactive")
-            ):
-                basic_props[key] = spec
+        ui = self.schema.get("x-ui") or {}
+        primary = ui.get("primary", []) if isinstance(ui, dict) else []
+        primary_keys = dict.fromkeys(key for key in primary if isinstance(key, str) and key in properties)
+        primary_keys.update(dict.fromkeys(
+            key for key, spec in properties.items()
+            if key in required_keys or (not primary and spec.get("format") == "file-path")
+        ))
+        groups = {}
+        for source in (self.schema.get("x-preview") or {}).get("sources", []):
+            keys = tuple(source[role] for role in ("input", "inputs", "text") if source.get(role) in properties)
+            if len(keys) > 1:
+                groups.update((key, (source, keys)) for key in keys)
+                primary_keys.update(dict.fromkeys(keys))
+        rendered = set()
+        for key in primary_keys:
+            if key in rendered:
+                continue
+            if key in groups:
+                source, keys = groups[key]
+                main_layout.addWidget(self._create_source_group(source, keys, properties))
+                rendered.update(keys)
             else:
-                advanced_props[key] = spec
-
-        # 1. 必填与主要参数组
-        if basic_props:
-            basic_box = QtWidgets.QGroupBox("主要参数设置")
-            basic_layout = QtWidgets.QVBoxLayout(basic_box)
-            basic_layout.setSpacing(12)
-            basic_layout.setContentsMargins(14, 16, 14, 14)
-
-            for key, spec in basic_props.items():
-                w = self._create_field_widget(key, spec, is_required=(key in required_keys))
-                basic_layout.addWidget(w)
-            main_layout.addWidget(basic_box)
+                main_layout.addWidget(self._create_field_widget(key, properties[key], key in required_keys))
+                rendered.add(key)
+        advanced_props = {key: spec for key, spec in properties.items() if key not in rendered}
 
         # 2. 高级参数折叠面板
         if advanced_props:
@@ -1276,7 +1398,7 @@ class DynamicSchemaForm(QtWidgets.QWidget):
             adv_layout.setSpacing(10)
 
             # 折叠切换按钮
-            self.adv_toggle_btn = QtWidgets.QPushButton("▶ 展开高级参数配置")
+            self.adv_toggle_btn = QtWidgets.QPushButton("高级设置")
             self.adv_toggle_btn.setObjectName("secondaryButton")
             self.adv_toggle_btn.setCheckable(True)
             self.adv_toggle_btn.setChecked(False)
@@ -1301,10 +1423,7 @@ class DynamicSchemaForm(QtWidgets.QWidget):
 
     def _on_toggle_advanced(self, checked: bool):
         self.adv_content_widget.setVisible(checked)
-        if checked:
-            self.adv_toggle_btn.setText("▼ 收起高级参数配置")
-        else:
-            self.adv_toggle_btn.setText("▶ 展开高级参数配置")
+        self.adv_toggle_btn.setText("收起高级设置" if checked else "高级设置")
 
     def _file_filter(self, key: str, spec: dict[str, Any], *, multiple: bool = False) -> str:
         # Schema hints take precedence; array item hints are supported too.
@@ -1325,7 +1444,7 @@ class DynamicSchemaForm(QtWidgets.QWidget):
             return "Excel / SQL / 文本 (*.xlsx *.xlsm *.sql *.csv *.json);;所有文件 (*.*)"
         return "所有文件 (*.*)"
 
-    def _create_field_widget(self, key: str, spec: dict[str, Any], is_required: bool) -> QtWidgets.QWidget:
+    def _create_field_widget(self, key: str, spec: dict[str, Any], is_required: bool, *, show_label=True) -> QtWidgets.QWidget:
         container = QtWidgets.QWidget()
         self.field_containers[key] = container
         layout = QtWidgets.QVBoxLayout(container)
@@ -1340,46 +1459,28 @@ class DynamicSchemaForm(QtWidgets.QWidget):
         lbl = QtWidgets.QLabel(str(spec.get("title") or field_label))
         lbl.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         lbl.setStyleSheet("font-weight: 700;")
+        lbl.setVisible(show_label)
         label_bar.addWidget(lbl)
-        key_label = QtWidgets.QLabel(f"（{key}）")
-        key_label.setObjectName("fieldKeyLabel")
-        label_bar.addWidget(key_label)
-        if is_required:
+        if is_required and "default" not in spec:
             required_label = QtWidgets.QLabel("*必填")
             required_label.setObjectName("requiredLabel")
             label_bar.addWidget(required_label)
 
-        # 类型或格式标记
         type_str = spec.get("type", "string")
         fmt = spec.get("format")
-        badge_text = TYPE_LABELS.get(type_str, type_str) + (f" / {type_str}" if type_str in TYPE_LABELS else "") + (f": {fmt}" if fmt else "")
-        badge = QtWidgets.QLabel(f"[{badge_text}]")
-        badge.setObjectName("tagLabelMuted")
-        label_bar.addWidget(badge)
 
         label_bar.addStretch()
         layout.addLayout(label_bar)
 
-        # 描述单独占一行并允许换行，避免长描述把表单的最小宽度撑出窗口。
         desc = _parameter_description(key, spec)
-        if desc:
-            desc_lbl = QtWidgets.QLabel(f"— {desc}")
-            desc_lbl.setObjectName("mutedText")
-            desc_lbl.setWordWrap(True)
-            desc_lbl.setSizePolicy(
-                QtWidgets.QSizePolicy.Policy.Expanding,
-                QtWidgets.QSizePolicy.Policy.Preferred,
-            )
-            layout.addWidget(desc_lbl)
+        lbl.setToolTip(desc)
 
-        # 表单输入控件
-        ctrl = None
         enum_values = spec.get("enum")
         default_val = spec.get("default")
 
         if fmt == "file-path":
             ctrl = SingleFilePicker(
-                placeholder=f"请选择 {field_label}（{key}）文件...",
+                placeholder=f"选择{field_label}",
                 filter_str=self._file_filter(key, spec),
             )
             if default_val:
@@ -1399,8 +1500,17 @@ class DynamicSchemaForm(QtWidgets.QWidget):
             self.fields[key] = ("enum", combo)
             layout.addWidget(combo)
 
+        elif key == "interactive" and self.command_name == "evidence.build":
+            combo = QtWidgets.QComboBox()
+            combo.addItem("边执行边截图", True)
+            combo.addItem("导入已有截图", False)
+            combo.setCurrentIndex(0 if default_val else 1)
+            self.fields[key] = ("enum", combo)
+            layout.addWidget(combo)
+
         elif type_str == "boolean":
-            chk = QtWidgets.QCheckBox("启用（True）")
+            chk = QtWidgets.QCheckBox(lbl.text())
+            lbl.hide()
             if default_val is not None:
                 chk.setChecked(bool(default_val))
             else:
@@ -1429,6 +1539,13 @@ class DynamicSchemaForm(QtWidgets.QWidget):
             self.fields[key] = ("number", spin)
             layout.addWidget(spin)
 
+        elif key == "rules" and self.command_name == "data.check":
+            from testbox.gui_editors import QualityRulesEditor
+
+            editor = QualityRulesEditor()
+            self.fields[key] = ("array-text", editor)
+            layout.addWidget(editor)
+
         elif type_str == "array":
             items_spec = spec.get("items", {})
             if items_spec.get("format") == "file-path" or key in ("screenshots", "existing_reports"):
@@ -1444,6 +1561,16 @@ class DynamicSchemaForm(QtWidgets.QWidget):
                     edit.setText(json.dumps(default_val, ensure_ascii=False) if isinstance(default_val, (list, dict)) else str(default_val))
                 self.fields[key] = ("array-text", edit)
                 layout.addWidget(edit)
+
+        elif type_str == "object" and isinstance(spec.get("x-ui-object"), dict):
+            from testbox.gui_editors import ObjectEditor
+
+            editor = ObjectEditor(lbl.text(), spec["x-ui-object"])
+            lbl.hide()
+            self.fields[key] = ("object-text", editor)
+            if default_val:
+                editor.setText(json.dumps(default_val, ensure_ascii=False))
+            layout.addWidget(editor)
 
         elif type_str == "object":
             edit = QtWidgets.QLineEdit()
@@ -1466,9 +1593,15 @@ class DynamicSchemaForm(QtWidgets.QWidget):
             edit = QtWidgets.QLineEdit()
             if default_val is not None:
                 edit.setText(str(default_val))
-            edit.setPlaceholderText(f"请输入 {_parameter_label(key)}（{key}）...")
+            edit.setPlaceholderText(str(spec.get("x-ui-placeholder", "")))
             self.fields[key] = ("string", edit)
             layout.addWidget(edit)
+
+        kind, control = self.fields[key]
+        control.setAccessibleName(lbl.text())
+        control.setToolTip(desc)
+        if kind in {"enum", "string", "number", "boolean", "file-path"}:
+            control.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Fixed)
 
         # 错误提示标签（精准显示在字段下方）
         err_lbl = QtWidgets.QLabel("")
@@ -1482,7 +1615,7 @@ class DynamicSchemaForm(QtWidgets.QWidget):
     def get_values(self) -> dict[str, Any]:
         """解析并返回当前表单填充的全部参数字典"""
         params = {}
-        active = self._codecheck_active_keys()
+        active = self._active_keys()
         for key, (ftype, widget) in self.fields.items():
             if key not in active:
                 continue
@@ -1569,6 +1702,15 @@ class DynamicSchemaForm(QtWidgets.QWidget):
                 widget.setPlainText(str(val))
             elif ftype == "string":
                 widget.setText(str(val))
+        for selector, keys in self.source_groups:
+            supplied = [key for key in keys if values.get(key)]
+            conflict = selector.findData("")
+            if len(supplied) > 1:
+                if conflict < 0:
+                    selector.addItem("发现多个输入，请选择一种", "")
+                selector.setCurrentIndex(selector.findData(""))
+            elif supplied:
+                selector.setCurrentIndex(selector.findData(supplied[0]))
 
     def clear_errors(self):
         for lbl in self.error_labels.values():
@@ -1605,15 +1747,34 @@ class DynamicSchemaForm(QtWidgets.QWidget):
             self.set_field_error(error.field, str(error))
             return False, str(error)
 
+        for selector, keys in self.source_groups:
+            key = selector.currentData()
+            if key not in keys:
+                selector.setFocus()
+                return False, "同一输入只能使用一种方式，请选择文件或粘贴 SQL。"
+            if not values.get(key):
+                message = "请粘贴 SQL。" if self.fields[key][0] == "multiline" else "请先选择文件。"
+                self.set_field_error(key, message)
+                return False, message
+
         required_keys: list[str] = self.schema.get("required", [])
+        if self.command_name == "evidence.build" and not values.get("interactive"):
+            required_keys = [*required_keys, "screenshots"]
+        if self.command_name == "data.compare" and values.get("mode") == "key":
+            required_keys = [*required_keys, "keys"]
+        if self.command_name == "sql.codecheck":
+            if values.get("mapping_mode") == "database":
+                required_keys = [*required_keys, "code_table"]
+            elif values.get("mapping_source") == "separate_file":
+                required_keys = [*required_keys, "mapping_input"]
         for required in required_keys:
             if required not in values or values[required] is None or values[required] == "" or values[required] == []:
                 message = "此项为必填字段，请输入或选择有效值"
                 self.set_field_error(required, message)
-                return False, f"必填字段 [{required}] 不能为空"
+                return False, f"请填写{_parameter_label(required)}。"
 
         for key, (field_type, widget) in self.fields.items():
-            if key not in self._codecheck_active_keys():
+            if key not in self._active_keys():
                 continue
             paths: list[str] = []
             if field_type == "file-path":
@@ -1666,65 +1827,34 @@ class ToolCardWidget(QtWidgets.QFrame):
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(10)
 
-        # 头部：命令名称与插件标签
-        top_bar = QtWidgets.QHBoxLayout()
-        top_bar.setSpacing(8)
-
-        name_lbl = QtWidgets.QLabel(f"{entry['command_display_name']} · {self.command_name}")
-        name_lbl.setObjectName("toolCardTitle")
-        name_lbl.setWordWrap(True)
-
-        plugin_tag = QtWidgets.QLabel(f"{entry['plugin_display_name']}（{entry['plugin_name']}） v{entry['plugin_version']}")
-        plugin_tag.setObjectName("tagLabel")
-        plugin_tag.setWordWrap(True)
-
-        top_bar.addWidget(name_lbl)
-        top_bar.addWidget(plugin_tag)
-        top_bar.addStretch()
-
-        # 分类与状态徽标
-        cat_tag = QtWidgets.QLabel(f"{entry['category_display_name']}（{entry['category']}） · {SOURCE_LABELS.get(entry['source'], entry['source'])}")
-        cat_tag.setObjectName("tagLabelMuted")
-        cat_tag.setWordWrap(True)
-        top_bar.addWidget(cat_tag)
-
-        layout.addLayout(top_bar)
-
-        # 命令描述
-        desc_lbl = QtWidgets.QLabel(entry['description'] or "暂无详细描述")
-        desc_lbl.setObjectName("toolCardDesc")
-        desc_lbl.setWordWrap(True)
-        layout.addWidget(desc_lbl)
-
-        # 底部特性标签
-        caps = entry['capabilities'] or {}
-        caps_bar = QtWidgets.QHBoxLayout()
-        caps_bar.setSpacing(8)
-
-        conc = caps.get("concurrency", True)
-        conc_lbl = QtWidgets.QLabel("⚡ 支持并发" if conc else "🔒 串行执行")
-        conc_lbl.setObjectName("tagLabelMuted")
-        caps_bar.addWidget(conc_lbl)
-
-        fs = caps.get("filesystem", "none")
-        fs_lbl = QtWidgets.QLabel(f"📁 文件: {fs}")
-        fs_lbl.setObjectName("tagLabelMuted")
-        caps_bar.addWidget(fs_lbl)
-
-        caps_bar.addStretch()
-
+        title_row = QtWidgets.QHBoxLayout()
+        name_label = QtWidgets.QLabel(entry["command_display_name"])
+        name_label.setObjectName("toolCardTitle")
+        name_label.setWordWrap(True)
+        name_label.setToolTip(
+            f"{self.command_name} · {entry['plugin_display_name']} v{entry['plugin_version']}"
+            f" · {SOURCE_LABELS.get(entry['source'], entry['source'])}"
+        )
+        title_row.addWidget(name_label, 1)
         self.favorite_btn = QtWidgets.QPushButton()
         self.favorite_btn.setObjectName("secondaryButton")
         self.favorite_btn.setCheckable(True)
         self.set_favorite(favorite)
         self.favorite_btn.clicked.connect(lambda: self.favoriteToggled.emit(self.identity))
-        caps_bar.addWidget(self.favorite_btn)
+        title_row.addWidget(self.favorite_btn)
+        layout.addLayout(title_row)
 
-        action_lbl = QtWidgets.QLabel("配置此命令 →")
-        action_lbl.setObjectName("actionText")
-        caps_bar.addWidget(action_lbl)
+        if entry["description"]:
+            description = QtWidgets.QLabel(entry["description"])
+            description.setObjectName("toolCardDesc")
+            description.setWordWrap(True)
+            layout.addWidget(description)
+        if entry["source"] != "bundled" and entry["plugin_display_name"] != entry["command_display_name"]:
+            plugin = QtWidgets.QLabel(entry["plugin_display_name"])
+            plugin.setObjectName("mutedText")
+            plugin.setWordWrap(True)
+            layout.addWidget(plugin)
 
-        layout.addLayout(caps_bar)
         for label in self.findChildren(QtWidgets.QLabel):
             label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
 
@@ -1773,10 +1903,7 @@ class ToolCatalogView(QtWidgets.QWidget):
         title_box = QtWidgets.QVBoxLayout()
         title_lbl = QtWidgets.QLabel("工具目录")
         title_lbl.setObjectName("pageTitle")
-        subtitle_lbl = QtWidgets.QLabel("浏览并运行 TestBox 已发现的测试效能工具插件与命令")
-        subtitle_lbl.setObjectName("mutedText")
         title_box.addWidget(title_lbl)
-        title_box.addWidget(subtitle_lbl)
 
         header_box.addLayout(title_box)
         header_box.addStretch()
@@ -1809,7 +1936,7 @@ class ToolCatalogView(QtWidgets.QWidget):
         filter_bar.setSpacing(12)
 
         self.search_input = QtWidgets.QLineEdit()
-        self.search_input.setPlaceholderText("🔍 搜索命令、插件名称、描述或分类关键字...")
+        self.search_input.setPlaceholderText("搜索工具")
         self.search_input.textChanged.connect(self._filter_cards)
         filter_bar.addWidget(self.search_input, 2)
 
@@ -2094,13 +2221,10 @@ class ToolCatalogView(QtWidgets.QWidget):
 # ==============================================================================
 
 class CommandDetailFormView(QtWidgets.QWidget):
-    """
-    两栏式命令详情与执行配置页面：
-    左栏：Schema 驱动的参数表单 + 实时校验
-    右栏：命令与插件元数据、输入输出规范说明、快速预设/重置操作
-    """
+    """Configure, preview and run a command through Runtime."""
     executeRequested = QtCore.Signal(str, dict)  # command_name, params
     backToCatalog = QtCore.Signal()
+    previewTaskRequested = QtCore.Signal(str)
 
     def __init__(self, runtime: Runtime, parent=None, *, runtime_root: Path | None = None):
         super().__init__(parent)
@@ -2129,24 +2253,13 @@ class CommandDetailFormView(QtWidgets.QWidget):
         self.cmd_title_lbl.setObjectName("pageTitle")
         nav_bar.addWidget(self.cmd_title_lbl)
 
-        self.plugin_badge = QtWidgets.QLabel("")
-        self.plugin_badge.setObjectName("tagLabel")
-        nav_bar.addWidget(self.plugin_badge)
-
         nav_bar.addStretch()
         main_layout.addLayout(nav_bar)
-
-        # 主体左右分栏。使用可伸缩布局，不固定右侧面板宽度，避免窗口变窄时
-        # 左右两栏的总宽度超过可用区域而导致右侧内容被裁切。
-        split_layout = QtWidgets.QHBoxLayout()
-        split_layout.setSpacing(18)
-
-        # === 左栏：Schema 表单滚动区 ===
-        form_panel = QtWidgets.QWidget()
-        self.form_panel = form_panel
-        form_layout = QtWidgets.QVBoxLayout(form_panel)
-        form_layout.setContentsMargins(0, 0, 0, 0)
-        form_layout.setSpacing(12)
+        self.info_desc_lbl = QtWidgets.QLabel()
+        self.info_desc_lbl.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.info_desc_lbl.setWordWrap(True)
+        self.info_desc_lbl.setObjectName("mutedText")
+        main_layout.addWidget(self.info_desc_lbl)
 
         self.form_scroll = QtWidgets.QScrollArea()
         self.form_scroll.setWidgetResizable(True)
@@ -2156,103 +2269,36 @@ class CommandDetailFormView(QtWidgets.QWidget):
         self.form_container = QtWidgets.QWidget()
         self.form_container_layout = QtWidgets.QVBoxLayout(self.form_container)
         self.form_container_layout.setContentsMargins(0, 0, 0, 0)
+        self.form_container_layout.setSizeConstraint(QtWidgets.QLayout.SizeConstraint.SetMinimumSize)
         self.form_scroll.setWidget(self.form_container)
 
-        form_layout.addWidget(self.form_scroll, 1)
+        main_layout.addWidget(self.form_scroll, 1)
 
         self.form_feedback_label = QtWidgets.QLabel("")
         self.form_feedback_label.setObjectName("fieldErrorLabel")
         self.form_feedback_label.setWordWrap(True)
         self.form_feedback_label.setVisible(False)
-        form_layout.addWidget(self.form_feedback_label)
+        main_layout.addWidget(self.form_feedback_label)
 
         # 底部执行与操作栏
         action_bar = QtWidgets.QHBoxLayout()
         action_bar.setSpacing(12)
 
-        self.reset_btn = QtWidgets.QPushButton("重置表单")
+        self.reset_btn = QtWidgets.QPushButton("重置")
         self.reset_btn.setObjectName("secondaryButton")
         self.reset_btn.clicked.connect(self._reset_form)
         action_bar.addWidget(self.reset_btn)
 
         action_bar.addStretch()
 
-        self.submit_btn = QtWidgets.QPushButton("🚀 立即执行任务")
+        self.submit_btn = QtWidgets.QPushButton("运行")
         self.submit_btn.setObjectName("primaryButton")
         self.submit_btn.setFixedHeight(36)
         self.submit_btn.setStyleSheet("font-size: 14px; font-weight: 700; padding: 0 24px;")
         self.submit_btn.clicked.connect(self._on_submit)
         action_bar.addWidget(self.submit_btn)
 
-        form_layout.addLayout(action_bar)
-        split_layout.addWidget(form_panel, 7)
-
-        # === 右栏：命令元数据与帮助侧栏 ===
-        info_panel = QtWidgets.QWidget()
-        self.info_panel = info_panel
-        info_panel.setObjectName("cardPanel")
-        info_panel.setMinimumWidth(0)
-        info_panel.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Preferred,
-            QtWidgets.QSizePolicy.Policy.Expanding,
-        )
-        info_layout = QtWidgets.QVBoxLayout(info_panel)
-        info_layout.setContentsMargins(16, 16, 16, 16)
-        info_layout.setSpacing(12)
-
-        info_title = QtWidgets.QLabel("ℹ️ 命令与插件信息")
-        info_title.setObjectName("panelTitle")
-        info_layout.addWidget(info_title)
-
-        self.info_desc_lbl = QtWidgets.QLabel("")
-        self.info_desc_lbl.setObjectName("mutedText")
-        self.info_desc_lbl.setWordWrap(True)
-        info_layout.addWidget(self.info_desc_lbl)
-
-        line = QtWidgets.QFrame()
-        line.setFrameShape(QtWidgets.QFrame.Shape.HLine)
-        line.setObjectName("separator")
-        info_layout.addWidget(line)
-
-        # 属性清单
-        self.meta_props_layout = QtWidgets.QFormLayout()
-        self.meta_props_layout.setSpacing(8)
-
-        self.lbl_manifest_ver = QtWidgets.QLabel("-")
-        self.lbl_category = QtWidgets.QLabel("-")
-        self.lbl_concurrency = QtWidgets.QLabel("-")
-        self.lbl_filesystem = QtWidgets.QLabel("-")
-        self.lbl_compat = QtWidgets.QLabel("-")
-
-        self.meta_props_layout.addRow("插件版本:", self.lbl_manifest_ver)
-        self.meta_props_layout.addRow("所属分类:", self.lbl_category)
-        self.meta_props_layout.addRow("并发模式:", self.lbl_concurrency)
-        self.meta_props_layout.addRow("文件隔离:", self.lbl_filesystem)
-        self.meta_props_layout.addRow("Core 兼容:", self.lbl_compat)
-        info_layout.addLayout(self.meta_props_layout)
-
-        info_layout.addStretch()
-
-        # 提示盒子
-        tip_box = QtWidgets.QWidget()
-        tip_box.setObjectName("tipBox")
-        tip_layout = QtWidgets.QVBoxLayout(tip_box)
-        tip_layout.setContentsMargins(8, 8, 8, 8)
-        tip_icon_lbl = QtWidgets.QLabel("💡 提示与规范")
-        tip_icon_lbl.setObjectName("tipTitle")
-        tip_content = QtWidgets.QLabel(
-            "• 参数经 Schema 严格校验\n"
-            "• 敏感参数由 Runtime 自动脱敏\n"
-            "• 生成文件统一保存在独立工作区"
-        )
-        tip_content.setObjectName("tipContent")
-        tip_layout.addWidget(tip_icon_lbl)
-        tip_layout.addWidget(tip_content)
-        info_layout.addWidget(tip_box)
-
-        split_layout.addWidget(info_panel, 3)
-        main_layout.addLayout(split_layout, 1)
-        self._split_layout = split_layout
+        main_layout.addLayout(action_bar)
 
     def _set_form_feedback(self, message: str = ""):
         self.form_feedback_label.setText(f"❌ {message}" if message else "")
@@ -2278,23 +2324,17 @@ class CommandDetailFormView(QtWidgets.QWidget):
             self.current_manifest = None
             self.current_schema = {}
             self.cmd_title_lbl.setText(f"命令: {command_name}")
-            self.plugin_badge.setText("不可用")
+            self.info_desc_lbl.clear()
             self._set_form_feedback(f"无法从 Runtime 加载命令 Schema：{error}")
             return False
 
         command = next(item for item in self.current_manifest.commands if item.name == command_name)
-        self.cmd_title_lbl.setText(f"{command.display_name or command_name} · {command_name}")
-        self.plugin_badge.setText(f"{self.current_manifest.display_name or self.current_manifest.name}（{self.current_manifest.name}） v{self.current_manifest.version}")
-        self.lbl_manifest_ver.setText(self.current_manifest.version)
-        self.lbl_category.setText(f"{self.current_manifest.category_display_name or self.current_manifest.category}（{self.current_manifest.category}）")
-        for label in (self.cmd_title_lbl, self.plugin_badge, self.lbl_category, self.info_desc_lbl):
-            label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
-        caps = self.current_manifest.capabilities or {}
-        self.lbl_concurrency.setText("支持并发" if caps.get("concurrency", True) else "仅串行执行")
-        self.lbl_filesystem.setText({"output-only": "仅输出目录（output-only）", "none": "不写入文件（none）"}.get(caps.get("filesystem", "output-only"), str(caps.get("filesystem", "output-only"))))
-        self.lbl_compat.setText(self.current_manifest.core_compatibility or "*")
-        cmd_desc = next((cmd.description for cmd in self.current_manifest.commands if cmd.name == command_name), "")
-        self.info_desc_lbl.setText(cmd_desc or self.current_manifest.description)
+        self.cmd_title_lbl.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.cmd_title_lbl.setText(command.display_name or command_name)
+        self.cmd_title_lbl.setToolTip(f"{command_name} · {self.current_manifest.name} v{self.current_manifest.version}")
+        self.info_desc_lbl.setText(command.description or self.current_manifest.description)
+        ui = self.current_schema.get("x-ui")
+        self.submit_btn.setText(str(ui.get("action") or "运行") if isinstance(ui, dict) else "运行")
 
         try:
             self.form_widget = DataMockForm(self.current_schema, runtime=self.runtime, runtime_root=self.runtime_root) if command_name == "data.mock" else DynamicSchemaForm(self.current_schema, command_name=command_name)
@@ -2307,6 +2347,10 @@ class CommandDetailFormView(QtWidgets.QWidget):
                 self.preview_panel = ParsingPreviewPanel(
                     self.runtime, self.runtime_root, self.form_widget, preview_metadata,
                 )
+                if isinstance(ui, dict) and ui.get("inline-preview"):
+                    self.preview_panel.set_primary_preview()
+                    self.preview_panel.busyChanged.connect(lambda busy: self.submit_btn.setEnabled(not busy))
+                self.preview_panel.taskRequested.connect(self.previewTaskRequested)
                 self.form_container_layout.addWidget(self.preview_panel)
         except Exception as error:
             self._set_form_feedback(f"无法打开命令配置：{error}")
@@ -2348,6 +2392,11 @@ class CommandDetailFormView(QtWidgets.QWidget):
             return
         except Exception as error:
             self._set_form_feedback(f"Runtime 参数校验失败：{error}")
+            return
+        ui = self.current_schema.get("x-ui")
+        if self.preview_panel is not None and isinstance(ui, dict) and ui.get("inline-preview"):
+            self.preview_panel.run_preview(self.current_command, params)
+            self.form_scroll.ensureWidgetVisible(self.preview_panel)
             return
         self.executeRequested.emit(self.current_command, params)
 
@@ -2551,6 +2600,8 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.status_main_text.setStyleSheet("font-size: 16px; font-weight: 700;")
         self.status_sub_text = QtWidgets.QLabel("")
         self.status_sub_text.setObjectName("mutedText")
+        self.status_sub_text.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.status_sub_text.setWordWrap(True)
         status_text_layout.addWidget(self.status_main_text)
         status_text_layout.addWidget(self.status_sub_text)
 
@@ -2611,7 +2662,6 @@ class TaskResultDetailView(QtWidgets.QWidget):
         task_meta_layout.addRow("开始时间:", self.meta_started_lbl)
         task_meta_layout.addRow("完成时间:", self.meta_finished_lbl)
         task_meta_layout.addRow("工作区:", workspace_row)
-        self.content_layout.addWidget(self.task_meta_box)
 
         # 3. 失败/异常诊断区域 (仅失败/中断时显示)
         self.diagnostic_box = QtWidgets.QWidget()
@@ -2648,7 +2698,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.content_layout.addWidget(self.warnings_box)
 
         # 5. 输出文件列表卡片 (Output Files)
-        self.files_box = QtWidgets.QGroupBox("产物文件列表 (Output Files)")
+        self.files_box = QtWidgets.QGroupBox("产物")
         files_box_layout = QtWidgets.QVBoxLayout(self.files_box)
         files_box_layout.setContentsMargins(14, 14, 14, 14)
         files_box_layout.setSpacing(10)
@@ -2660,7 +2710,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.files_toolbar.addWidget(self.files_count_lbl)
         self.files_toolbar.addStretch()
 
-        self.btn_export_zip = QtWidgets.QPushButton("📦 一键下载全部 (ZIP)")
+        self.btn_export_zip = QtWidgets.QPushButton("导出全部（ZIP）")
         self.btn_export_zip.setObjectName("smallButton")
         self.btn_export_zip.setToolTip("将任务所有产物打包为 ZIP 格式导出，保持目录层级结构一致")
         self.btn_export_zip.clicked.connect(self._export_all_as_zip)
@@ -2687,7 +2737,11 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.content_layout.addWidget(self.files_box)
 
         # 6. 任务结果数据摘要 (Data Summary)
-        self.data_summary_box = QtWidgets.QGroupBox("结果数据摘要 (Data Summary)")
+        details_toggle = QtWidgets.QPushButton("任务详情与参数")
+        details_toggle.setCheckable(True)
+        self.content_layout.addWidget(details_toggle, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+        self.content_layout.addWidget(self.task_meta_box)
+        self.data_summary_box = QtWidgets.QGroupBox("结构化结果")
         data_layout = QtWidgets.QVBoxLayout(self.data_summary_box)
         self.data_summary_txt = QtWidgets.QPlainTextEdit()
         self.data_summary_txt.setReadOnly(True)
@@ -2705,6 +2759,9 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.params_txt.setObjectName("codeOutput")
         params_layout.addWidget(self.params_txt)
         self.content_layout.addWidget(params_box)
+        for widget in (self.task_meta_box, self.data_summary_box, params_box):
+            widget.hide()
+            details_toggle.toggled.connect(widget.setVisible)
 
         # 8. 任务报告与执行日志折叠 (Report & Logs)
         logs_container = QtWidgets.QWidget()
@@ -2861,8 +2918,6 @@ class TaskResultDetailView(QtWidgets.QWidget):
             self.data_summary_txt.setPlainText(json.dumps(data_value, ensure_ascii=False, indent=2))
         else:
             self.data_summary_txt.setPlainText("任务已完成，但未返回结构化数据（Empty result facet）。")
-        self.data_summary_box.setVisible(True)
-
         params = task_record.get("params") or {}
         self.params_txt.setPlainText(json.dumps(params, ensure_ascii=False, indent=2))
         self._load_report_and_log(task_id, status, result_dict, task_record, result_missing)
@@ -3057,12 +3112,33 @@ class TaskResultDetailView(QtWidgets.QWidget):
             self._apply_style_id(self.status_banner, "statusBannerWarning")
 
         elif status == "SUCCEEDED":
+            command = task_record.get("command")
+            verdict = data.get("verdict")
+            outcome = ""
+            if command == "data.compare" and type(data.get("equal")) is bool:
+                outcome = "数据一致" if data["equal"] else "数据有差异"
+            elif command == "data.check" and type(data.get("passed")) is bool:
+                outcome = "数据质量通过" if data["passed"] else "数据质量未通过"
+            elif command == "sql.diff" and isinstance(verdict, str):
+                outcome = {
+                    "equal": "结构一致", "different": "结构有差异", "inconclusive": "无法确认结构一致",
+                }.get(verdict, "")
             if result_missing:
                 self.status_icon_lbl.setText("⚠️")
                 self.status_main_text.setText("任务状态成功，但结果不可用 (SUCCEEDED)")
                 self._apply_style_id(self.status_main_text, "statusWarning")
                 self.status_sub_text.setText("Runtime 记录为成功，但 result.json 不存在或无法读取。")
                 self._apply_style_id(self.status_banner, "statusBannerWarning")
+            elif outcome:
+                attention = (
+                    has_warnings or data.get("equal") is False
+                    or data.get("passed") is False or verdict in ("different", "inconclusive")
+                )
+                self.status_icon_lbl.setText("⚠️" if attention else "✅")
+                self.status_main_text.setText(outcome)
+                self.status_sub_text.setText(result_dict.get("message") or "")
+                self._apply_style_id(self.status_main_text, "statusWarning" if attention else "statusSuccess")
+                self._apply_style_id(self.status_banner, "statusBannerWarning" if attention else "statusBannerSuccess")
             elif has_warnings:
                 self.status_icon_lbl.setText("⚠️")
                 self.status_main_text.setText("任务执行成功但包含警告 (SUCCEEDED)")
@@ -3133,6 +3209,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.files_table.setRowCount(0)
         self.files_empty_lbl.setText("本任务未产生输出文件。")
         self.current_files = list(files)
+        status = str(self.current_task_info.get("status") or "").upper()
         if not files:
             self.files_table.setVisible(False)
             self.files_empty_lbl.setVisible(True)
@@ -3165,7 +3242,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
             if not file_exists:
                 missing_outputs.append(rel_path)
 
-            name_item = QtWidgets.QTableWidgetItem(f"📄 {file_name}")
+            name_item = QtWidgets.QTableWidgetItem(file_name)
             name_item.setToolTip(rel_path)
             self.files_table.setItem(row, 0, name_item)
             self.files_table.setItem(row, 1, QtWidgets.QTableWidgetItem(rel_path))
@@ -3182,9 +3259,16 @@ class TaskResultDetailView(QtWidgets.QWidget):
             actions_layout.setContentsMargins(4, 2, 4, 2)
             actions_layout.setSpacing(6)
 
-            export_btn = QtWidgets.QPushButton("💾 导出...")
+            if Path(file_name).suffix.lower() in {".txt", ".sql", ".csv", ".tsv", ".json", ".jsonl", ".md"}:
+                view_btn = QtWidgets.QPushButton("查看")
+                view_btn.setObjectName("smallButton")
+                view_btn.setEnabled(file_exists and status in {"SUCCEEDED", "FAILED"})
+                view_btn.clicked.connect(lambda _, rp=rel_path: self._view_text_output(task_id, rp))
+                actions_layout.addWidget(view_btn)
+
+            export_btn = QtWidgets.QPushButton("导出")
             export_btn.setObjectName("smallButton")
-            export_btn.setEnabled(file_exists)
+            export_btn.setEnabled(file_exists and status == "SUCCEEDED")
             if not file_exists:
                 export_btn.setToolTip("已声明的产物文件不存在，无法导出。")
             export_btn.clicked.connect(
@@ -3204,13 +3288,33 @@ class TaskResultDetailView(QtWidgets.QWidget):
 
             self.files_table.setCellWidget(row, 3, actions_widget)
 
-        status = str(self.current_task_info.get("status") or "").upper()
         self.btn_export_zip.setEnabled(status == "SUCCEEDED" and not missing_outputs)
         if missing_outputs:
             self.btn_export_zip.setToolTip("部分声明产物已缺失，不能打包导出。")
         else:
             self.btn_export_zip.setToolTip("将任务所有产物打包为 ZIP 格式导出，保持目录层级结构一致")
         return missing_outputs
+
+    def _view_text_output(self, task_id: str, relative_path: str):
+        limit = 128 * 1024
+        try:
+            path = self.runtime.get_task_artifact_path(task_id, relative_path)
+            with path.open("rb") as stream:
+                content = stream.read(limit + 1)
+        except (OSError, ValueError, LookupError) as error:
+            QtWidgets.QMessageBox.warning(self, "无法查看产物", str(error))
+            return
+        dialog = QtWidgets.QDialog(self)
+        dialog.setAttribute(QtCore.Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.setWindowTitle(path.name)
+        dialog.resize(760, 480)
+        layout = QtWidgets.QVBoxLayout(dialog)
+        if len(content) > limit:
+            layout.addWidget(QtWidgets.QLabel("仅显示文件开头 128 KiB，完整内容可在工作区查看。"))
+        editor = QtWidgets.QPlainTextEdit(content[:limit].decode("utf-8-sig", errors="replace"))
+        editor.setReadOnly(True)
+        layout.addWidget(editor)
+        dialog.show()
 
     def _export_single_file(self, task_id: str, rel_path: str, filename: str):
         """调用 Runtime.commit_output 导出文件到用户选定路径，绝不在 UI 中私自复制"""
@@ -3737,19 +3841,19 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
         header.addLayout(title_box)
         header.addStretch()
 
-        self.import_btn = QtWidgets.QPushButton("📥 导入插件")
+        self.import_btn = QtWidgets.QPushButton("安装插件…")
         self.import_btn.setObjectName("primaryButton")
         self.import_btn.setToolTip("先由 Runtime 校验并预览 ZIP，再确认安装或覆盖")
         self.import_btn.clicked.connect(self._on_import_plugin)
         header.addWidget(self.import_btn)
 
-        self.uninstall_btn = QtWidgets.QPushButton("🗑️ 卸载选中插件")
+        self.uninstall_btn = QtWidgets.QPushButton("卸载")
         self.uninstall_btn.setObjectName("secondaryButton")
         self.uninstall_btn.setEnabled(False)
         self.uninstall_btn.clicked.connect(self._on_uninstall_plugin)
         header.addWidget(self.uninstall_btn)
 
-        refresh_btn = QtWidgets.QPushButton("🔄 重新扫描插件")
+        refresh_btn = QtWidgets.QPushButton("重新扫描")
         refresh_btn.setObjectName("secondaryButton")
         refresh_btn.clicked.connect(self._rescan_plugins)
         header.addWidget(refresh_btn)
@@ -4263,6 +4367,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.page_diagnostics.pluginsChanged.connect(self.page_catalog.reload_tools)
         self.page_form.backToCatalog.connect(lambda: self.switch_page(0))
         self.page_form.executeRequested.connect(self.execute_task)
+        self.page_form.previewTaskRequested.connect(self.navigate_to_task_result)
         self.page_running.cancelRequested.connect(self._cancel_active_task)
 
         self.page_result.backToHistory.connect(lambda: self.switch_page(4))
@@ -4396,6 +4501,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def closeEvent(self, event: QtGui.QCloseEvent):
         self._cancel_active_task()
+        if self.page_form.preview_panel:
+            self.page_form.preview_panel.cancel()
+            self.page_form.preview_panel.dispose()
         self.runtime.close()
         super().closeEvent(event)
 

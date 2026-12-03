@@ -1,4 +1,6 @@
 {
+  "x-ui": {"action": "生成校验 SQL", "primary": ["test_plan_input", "sql_engine", "engine_version", "mapping_mode", "mapping_source", "file_layout", "mapping_input", "code_table", "test_plan_options", "mapping_options", "defaults", "output_mode"]},
+  "x-cli-inputs": ["test_plan_input", "mapping_input"],
   "type": "object",
   "required": [
     "test_plan_input",
@@ -16,6 +18,7 @@
     },
     "test_plan_options": {
       "type": "object",
+      "x-ui-object": {"sheet": ["清单工作表", "text"], "excel_range": ["清单区域", "text"], "header_row": ["表头行", "integer"]},
       "description": "读取配置，如 {\"sheet\":\"清单\",\"excel_range\":\"A1:G20\"}",
       "additionalProperties": true
     },
@@ -26,6 +29,7 @@
     },
     "mapping_mode": {
       "type": "string",
+      "default": "file",
       "enum": [
         "database",
         "file"
@@ -49,6 +53,7 @@
     },
     "mapping_options": {
       "type": "object",
+      "x-ui-object": {"sheet": ["码值工作表", "text"], "excel_range": ["码值区域", "text"], "header_row": ["表头行", "integer"]},
       "description": "码值表 Sheet、区域、表头行等读取配置",
       "additionalProperties": true
     },
@@ -67,11 +72,14 @@
     },
     "code_table": {
       "type": "object",
+      "x-ui-object": {"table_parts": ["表名各部分（例如 schema, table）", "list"], "columns.domain": ["码值域列", "text"], "columns.source_code": ["源码值列", "text"], "columns.target_code": ["目标码值列", "text"], "columns.code_label": ["码值中文列", "text"]},
       "description": "数据库映射对象，如 {\"table_parts\":[\"mapping\"],\"columns\":{\"domain\":\"domain\",\"source_code\":\"src\",\"target_code\":\"dst\",\"code_label\":\"label\"}}",
       "additionalProperties": true
     },
     "defaults": {
       "type": "object",
+      "title": "关联字段",
+      "x-ui-object": {"source_keys": ["源表关联字段", "list"], "target_keys": ["目标表关联字段", "list"]},
       "description": "用例默认值，必需业务键，如 {\"source_keys\":[\"id\"],\"target_keys\":[\"id\"]}",
       "additionalProperties": true
     },
@@ -90,6 +98,7 @@
     },
     "engine_version": {
       "type": "string",
+      "x-ui-placeholder": "输入实际版本号，例如 15.4",
       "description": "显式版本：SQLite3.35+、PostgreSQL12+、MySQL8+、MariaDB10.2+、SQLServer14+、Oracle12.2+；Trino483+查询试验适配"
     },
     "output_mode": {

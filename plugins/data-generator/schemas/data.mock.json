@@ -1,4 +1,6 @@
 {
+  "x-ui": {"action": "生成数据", "primary": []},
+  "x-cli-inputs": ["source_file"],
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -9,10 +11,12 @@
     "count": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 100000
+      "maximum": 100000,
+      "default": 10
     },
     "format": {
       "type": "string",
+      "default": "json",
       "enum": [
         "json",
         "csv",
