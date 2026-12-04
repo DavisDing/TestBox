@@ -25,4 +25,4 @@ include = ["testbox*"]
 build_py = "testbox_build.BundledBuildPy"
 
 [tool.setuptools.package-data]
-testbox = ["assets/*.ico", "assets/*.svg"]
+testbox = ["assets/*.ico", "assets/*.svg", "assets/chevron-down.png"]

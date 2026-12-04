@@ -80,9 +80,11 @@ class GuiPhase1ContractTests(unittest.TestCase):
 
     def test_tool_catalog_has_empty_state_branch(self):
         """目录没有结果时必须有 Empty 状态，而不是显示空白页面。"""
-        source = self.contract.segment(self.contract.catalog)
-        self.assertIn("empty_widget", source)
-        self.assertRegex(source, r"setVisible\([^\n]*(?:visible_count|not\s+\w+|==\s*0)")
+        filter_source = self.contract.segment(self.contract.method("_filter_cards"))
+        self.assertIn("empty_search", filter_source)
+        self.assertIn("self._set_catalog_state(empty_state)", filter_source)
+        state_source = self.contract.segment(self.contract.method("_set_catalog_state"))
+        self.assertIn("self.state_widget.setVisible(True)", state_source)
 
     def test_tool_catalog_search_includes_description_and_category(self):
         """搜索应覆盖命令/插件之外的描述和分类字段。"""

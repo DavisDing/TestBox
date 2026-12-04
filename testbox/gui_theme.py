@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from string import Template
 
 from PySide6 import QtCore, QtGui, QtWidgets
@@ -8,43 +9,38 @@ from PySide6 import QtCore, QtGui, QtWidgets
 THEME_LABELS = {"light": "白色面板", "dark": "黑色面板", "slate": "蓝灰面板"}
 THEMES = {
     "dark": {
-        "window": "#000000", "sidebar": "#0A0A0C", "panel": "#0D0D10", "input": "#09090B",
-        "raised": "#18181B", "hover": "#222226", "border": "#3F3F46", "text": "#F8FAFC",
-        "muted": "#CBD5E1", "disabled": "#A1A1AA", "accent": "#34D399", "primary": "#10B981",
-        "primary_hover": "#34D399", "primary_pressed": "#059669", "on_primary": "#000000",
-        "selection": "#14532D", "on_selection": "#FFFFFF", "success": "#6EE7B7",
-        "success_bg": "#10251F", "warning": "#FBBF24", "warning_bg": "#2A2110",
-        "danger": "#FDA4AF", "danger_bg": "#2B1418", "info": "#93C5FD", "info_bg": "#17243B",
-        "abandoned": "#FDBA74", "abandoned_bg": "#2A1B0F",
+        "window": "#18191D", "sidebar": "#202126", "panel": "#22242A", "input": "#1B1C21",
+        "raised": "#303239", "hover": "#393D47", "pressed": "#434956", "border": "#3C404A",
+        "control_border": "#5C6270", "text": "#F5F6FA", "muted": "#B1B7C4", "disabled": "#9196A2",
+        "accent": "#8CBFFF", "primary": "#80B6FF", "primary_hover": "#A4CBFF",
+        "primary_pressed": "#62A4FB", "on_primary": "#101C2E", "selection": "#263D5A",
+        "on_selection": "#DBECFF", "success": "#84DCA9", "success_bg": "#21342B",
+        "warning": "#F4CC80", "warning_bg": "#392F20", "danger": "#FFA9AB", "danger_bg": "#41292D",
+        "info": "#A8CEFF", "info_bg": "#263750", "abandoned": "#F7B88B", "abandoned_bg": "#3B2E28",
     },
     "light": {
-        "window": "#F3F5F8", "sidebar": "#FFFFFF", "panel": "#FFFFFF", "input": "#FFFFFF",
-        "raised": "#EEF2F6", "hover": "#E2E8F0", "border": "#CBD5E1", "text": "#172033",
-        "muted": "#475569", "disabled": "#64748B", "accent": "#047857", "primary": "#047857",
-        "primary_hover": "#065F46", "primary_pressed": "#064E3B", "on_primary": "#FFFFFF",
-        "selection": "#D1FAE5", "on_selection": "#064E3B", "success": "#166534",
-        "success_bg": "#F0FDF4", "warning": "#854D0E", "warning_bg": "#FEFCE8",
-        "danger": "#9F1239", "danger_bg": "#FFF1F2", "info": "#1E40AF", "info_bg": "#EFF6FF",
-        "abandoned": "#9A3412", "abandoned_bg": "#FFF7ED",
+        "window": "#F6F7F9", "sidebar": "#EBEDF2", "panel": "#FFFFFF", "input": "#FFFFFF",
+        "raised": "#F0F2F6", "hover": "#E6EAF1", "pressed": "#D9DFE9", "border": "#DCE0E8",
+        "control_border": "#858D9D", "text": "#1B1E27", "muted": "#525B6A", "disabled": "#727A8A",
+        "accent": "#0B55AE", "primary": "#105CB9", "primary_hover": "#0C51A5",
+        "primary_pressed": "#0A448D", "on_primary": "#FFFFFF", "selection": "#DFEBFF",
+        "on_selection": "#133E77", "success": "#17653A", "success_bg": "#E8F5ED",
+        "warning": "#774C12", "warning_bg": "#FFF4DC", "danger": "#A12B39", "danger_bg": "#FCECEF",
+        "info": "#184F94", "info_bg": "#E8F1FF", "abandoned": "#873F1B", "abandoned_bg": "#FFF0E6",
     },
     "slate": {
-        "window": "#182334", "sidebar": "#152030", "panel": "#203047", "input": "#142032",
-        "raised": "#2A3C55", "hover": "#344B68", "border": "#526783", "text": "#F1F5F9",
-        "muted": "#CBD5E1", "disabled": "#A3B3C8", "accent": "#93C5FD", "primary": "#93C5FD",
-        "primary_hover": "#BFDBFE", "primary_pressed": "#60A5FA", "on_primary": "#142032",
-        "selection": "#344B68", "on_selection": "#FFFFFF", "success": "#86EFAC",
-        "success_bg": "#19382F", "warning": "#FDE68A", "warning_bg": "#3C321E",
-        "danger": "#FDA4AF", "danger_bg": "#3D2333", "info": "#BFDBFE", "info_bg": "#203C5D",
-        "abandoned": "#FDBA74", "abandoned_bg": "#3C2B20",
+        "window": "#202938", "sidebar": "#283447", "panel": "#2B394D", "input": "#222D3D",
+        "raised": "#33455C", "hover": "#3D506A", "pressed": "#465B75", "border": "#495B74",
+        "control_border": "#74859E", "text": "#F0F5FF", "muted": "#C2CEE0", "disabled": "#A2B0C3",
+        "accent": "#A3CEFF", "primary": "#A3CEFF", "primary_hover": "#B8DAFF",
+        "primary_pressed": "#83BBFA", "on_primary": "#14273D", "selection": "#3B5676",
+        "on_selection": "#E9F3FF", "success": "#9AE6B9", "success_bg": "#253D38",
+        "warning": "#F9D187", "warning_bg": "#41392C", "danger": "#FFB0B7", "danger_bg": "#4A3440",
+        "info": "#BADBFF", "info_bg": "#314B67", "abandoned": "#F9C19D", "abandoned_bg": "#46382F",
     },
 }
 
 STYLE_TEMPLATE = Template("""
-* {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "PingFang SC", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", Arial, sans-serif;
-    font-size: 13px;
-    color: $text;
-}
 QWidget { color: $text; }
 QMainWindow, QStackedWidget#mainStack, QScrollArea, QScrollArea > QWidget > QWidget {
     background-color: $window;
@@ -64,43 +60,36 @@ QToolTip {
 }
 #nav {
     background: transparent;
-    border: none;
+    border: 1px solid transparent;
+    border-radius: 9px;
     outline: none;
 }
 #nav::item {
     color: $muted;
-    min-height: 38px;
-    padding-left: 14px;
-    padding-right: 14px;
+    min-height: 34px;
+    padding: 0 10px;
+    border: 1px solid transparent;
     border-radius: 8px;
-    margin-bottom: 4px;
-    font-weight: 500;
+    margin-bottom: 3px;
 }
-#nav::item:hover {
-    background-color: $hover;
-    color: $text;
-}
+#nav::item:hover { background-color: $hover; color: $text; }
 #nav::item:selected {
     background-color: $selection;
     color: $on_selection;
-    border: 1px solid $border;
     font-weight: 600;
 }
+#nav::item:selected:focus { border-color: $accent; }
 #pageTitle {
-    font-size: 22px;
+    font-size: ${title_size}pt;
     font-weight: 700;
-    letter-spacing: -0.3px;
     color: $text;
 }
 #brandTitle {
-    color: $text;
-    font-size: 17px;
+    font-size: ${brand_size}pt;
     font-weight: 700;
-    letter-spacing: -0.2px;
 }
 #mutedText, #fieldKeyLabel {
     color: $muted;
-    font-size: 12px;
 }
 #requiredLabel, #fieldErrorLabel {
     color: $danger;
@@ -169,22 +158,45 @@ QToolTip {
     color: $info;
     border: 1px solid $info;
 }
+#catalogHeading {
+    font-size: ${section_size}pt;
+    font-weight: 700;
+    padding-top: 7px;
+}
+#catalogPluginHeading {
+    color: $muted;
+    font-weight: 600;
+}
 #toolCard {
+    min-height: 92px;
+    padding: 0;
+    background-color: $panel;
+    border: 1px solid $border;
+    border-radius: 14px;
+}
+#toolCard:hover { border-color: $control_border; background-color: $raised; }
+#toolCard:focus { border-color: $accent; }
+#toolCard:pressed { border-color: $accent; background-color: $selection; }
+#toolCardTitle { font-size: ${section_size}pt; font-weight: 600; }
+#toolCardDesc { color: $muted; }
+#favoriteButton {
+    min-width: 32px;
+    min-height: 32px;
+    padding: 0;
+    border-radius: 8px;
+    background-color: transparent;
+    border-color: transparent;
+    color: $muted;
+    font-size: ${section_size}pt;
+}
+#favoriteButton:checked { color: $accent; background-color: $selection; }
+#favoriteButton:hover { color: $text; background-color: $hover; }
+#favoriteButton:focus { border-color: $accent; }
+#favoriteButton:pressed { background-color: $pressed; }
+#actionBar {
     background-color: $panel;
     border: 1px solid $border;
     border-radius: 12px;
-}
-#toolCard:hover {
-    border-color: $accent;
-    background-color: $hover;
-}
-#toolCardTitle {
-    font-size: 15px;
-    font-weight: 700;
-}
-#toolCardDesc {
-    font-size: 12px;
-    color: $muted;
 }
 #cardPanel, QGroupBox {
     background-color: $panel;
@@ -220,8 +232,8 @@ QGroupBox::title {
     font-size: 11px;
 }
 QPushButton, QToolButton {
-    min-height: 32px;
-    padding: 0 14px;
+    min-height: 30px;
+    padding: 2px 13px;
     border-radius: 8px;
     font-weight: 500;
     background-color: $raised;
@@ -232,8 +244,10 @@ QPushButton:hover, QToolButton:hover {
     background-color: $hover;
     border-color: $accent;
 }
+QPushButton:focus, QToolButton:focus { border-color: $accent; }
 QPushButton:pressed, QToolButton:pressed {
-    background-color: $input;
+    background-color: $pressed;
+    border-color: $accent;
 }
 #primaryButton {
     background-color: $primary;
@@ -247,9 +261,10 @@ QPushButton:pressed, QToolButton:pressed {
     border-color: $primary_hover;
     color: $on_primary;
 }
+#primaryButton:focus { border-color: $on_primary; }
 #primaryButton:pressed {
     background-color: $primary_pressed;
-    border-color: $primary_pressed;
+    border-color: $on_primary;
     color: $on_primary;
 }
 #smallButton {
@@ -263,11 +278,20 @@ QPushButton:disabled, QToolButton:disabled, #primaryButton:disabled {
     border-color: $border;
     color: $disabled;
 }
+#settingsButton {
+    background-color: transparent;
+    border-color: transparent;
+    text-align: left;
+    padding-left: 8px;
+}
+#settingsButton:hover { background-color: $hover; }
+#settingsButton:focus { border-color: $accent; }
+#settingsButton:pressed { background-color: $pressed; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit {
     min-height: 32px;
     border: 1px solid $border;
     border-radius: 8px;
-    padding: 0 10px;
+    padding: 1px 10px;
     background-color: $input;
     color: $text;
     selection-background-color: $selection;
@@ -275,7 +299,23 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QDateTimeEdit {
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QDateEdit:focus, QDateTimeEdit:focus,
 QPlainTextEdit:focus, QTextEdit:focus {
-    border: 1px solid $accent;
+    border-color: $accent;
+}
+QComboBox:on { border-color: $accent; background-color: $raised; }
+QComboBox {
+    padding-right: 28px;
+}
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 25px;
+    border: none;
+    background: transparent;
+}
+QComboBox::down-arrow {
+    image: url("$chevron");
+    width: 11px;
+    height: 7px;
 }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QDateEdit:disabled,
 QDateTimeEdit:disabled, QPlainTextEdit:disabled, QTextEdit:disabled {
@@ -306,13 +346,16 @@ QPlainTextEdit, QTextEdit {
     selection-color: $on_selection;
 }
 #codeOutput, #logOutput {
-    font-family: "SF Mono", "Cascadia Mono", Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+    font-family: "$mono";
     font-size: 12px;
 }
 QCheckBox, QRadioButton {
     background: transparent;
     color: $text;
     spacing: 8px;
+}
+QCheckBox:focus, QRadioButton:focus, QTabBar:focus {
+    outline: 1px solid $accent;
 }
 QCheckBox:disabled, QRadioButton:disabled, QLabel:disabled {
     color: $disabled;
@@ -367,16 +410,22 @@ QTabWidget::pane {
 QTabBar::tab {
     background-color: $raised;
     color: $muted;
-    padding: 8px 14px;
-    border: 1px solid $border;
+    padding: 7px 14px;
+    border: 1px solid transparent;
     border-radius: 6px;
     margin-right: 4px;
 }
-QTabBar::tab:selected {
-    background-color: $panel;
-    color: $accent;
-    border-color: $accent;
+QTabBar::tab:hover { background-color: $hover; color: $text; }
+QTabBar::tab:selected { background-color: $selection; color: $on_selection; }
+QTabBar::tab:selected:focus { border-color: $accent; }
+#catalogTabs { background-color: $raised; border-radius: 9px; }
+#catalogTabs::tab {
+    background-color: transparent;
+    margin: 2px;
+    border-radius: 7px;
 }
+#catalogTabs::tab:hover { background-color: $hover; }
+#catalogTabs::tab:selected { background-color: $selection; }
 QMenu, QMenuBar {
     background-color: $panel;
     color: $text;
@@ -439,6 +488,14 @@ QScrollBar::add-line, QScrollBar::sub-line {
     background-color: $raised;
     border: 1px solid $border;
 }
+#resultStatusIcon {
+    min-width: 30px;
+    min-height: 30px;
+    border-radius: 8px;
+    background-color: $panel;
+    font-size: ${section_size}pt;
+    font-weight: 700;
+}
 #statusSuccess, #statusWarning, #statusFailed, #statusAbandoned, #statusCancelled {
     font-size: 16px;
     font-weight: 700;
@@ -463,22 +520,19 @@ QScrollBar::add-line, QScrollBar::sub-line {
     font-size: 12px;
 }
 
-/* macOS 27 Window Controls & Frosted Chrome Enhancements */
-#macTrafficLights {
-    spacing: 8px;
-}
-.trafficDot {
-    border-radius: 6px;
-    border: none;
-}
-.trafficClose { background-color: #FF5F56; }
-.trafficMinimize { background-color: #FFBD2E; }
-.trafficZoom { background-color: #27C93F; }
 """)
 
 
-def build_stylesheet(theme: str) -> str:
-    return STYLE_TEMPLATE.substitute(THEMES[theme])
+def build_stylesheet(theme: str, *, text_size: float = 10, high_contrast: bool = False) -> str:
+    colors = THEMES[theme].copy()
+    if high_contrast:
+        colors["border"] = colors["control_border"] = colors["muted"]
+    return STYLE_TEMPLATE.substitute(
+        colors, title_size=round(text_size * 2, 1), brand_size=round(text_size * 1.32, 1),
+        section_size=round(text_size * 1.12, 1),
+        mono=QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.SystemFont.FixedFont).family().replace('"', ""),
+        chevron=(Path(__file__).parent / "assets" / "chevron-down.png").as_posix(),
+    )
 
 
 def read_theme(settings: QtCore.QSettings) -> str:
@@ -492,10 +546,69 @@ def theme_color(token: str) -> QtGui.QColor:
     return QtGui.QColor(THEMES.get(theme, THEMES["dark"])[token])
 
 
+def navigation_icon(symbol: str) -> QtGui.QIcon:
+    path = QtGui.QPainterPath()
+    if symbol == "tools":
+        for x, y in ((2, 2), (10, 2), (2, 10), (10, 10)):
+            path.addRoundedRect(QtCore.QRectF(x, y, 6, 6), 1.4, 1.4)
+    elif symbol == "history":
+        path.addEllipse(QtCore.QRectF(2, 2, 14, 14))
+        path.moveTo(9, 5)
+        path.lineTo(9, 9)
+        path.lineTo(12, 10.5)
+    elif symbol == "plugins":
+        path.addRoundedRect(QtCore.QRectF(3, 5, 12, 10), 2, 2)
+        path.moveTo(6, 5)
+        path.lineTo(6, 2)
+        path.moveTo(12, 5)
+        path.lineTo(12, 2)
+        path.moveTo(6, 10)
+        path.lineTo(12, 10)
+    elif symbol == "running":
+        path.addRoundedRect(QtCore.QRectF(2, 2, 14, 14), 3, 3)
+        path.moveTo(7, 6)
+        path.lineTo(12, 9)
+        path.lineTo(7, 12)
+        path.closeSubpath()
+    else:
+        for x, y in ((5.5, 5), (12.5, 13)):
+            path.moveTo(2, y)
+            path.lineTo(x - 2, y)
+            path.moveTo(x + 2, y)
+            path.lineTo(16, y)
+            path.addEllipse(QtCore.QPointF(x, y), 2, 2)
+    icon = QtGui.QIcon()
+    for mode, token in ((QtGui.QIcon.Mode.Normal, "muted"), (QtGui.QIcon.Mode.Selected, "on_selection")):
+        pen = QtGui.QPen(theme_color(token))
+        pen.setWidthF(1.4)
+        pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
+        for scale in (1, 2):
+            pixmap = QtGui.QPixmap(18 * scale, 18 * scale)
+            pixmap.setDevicePixelRatio(scale)
+            pixmap.fill(QtCore.Qt.GlobalColor.transparent)
+            painter = QtGui.QPainter(pixmap)
+            painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+            painter.setPen(pen)
+            painter.drawPath(path)
+            painter.end()
+            icon.addPixmap(pixmap, mode)
+    return icon
+
+
 def apply_theme(application: QtWidgets.QApplication, theme: str) -> None:
     colors = THEMES[theme]
+    # Qt 6.10 introduced the native contrast hint. Earlier supported versions
+    # use the same base palettes.
+    style_hints = application.styleHints()
+    hints = style_hints.accessibility() if hasattr(style_hints, "accessibility") else None
     if application.property("testboxTheme") is None:
+        system_font = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.SystemFont.GeneralFont)
         application.setStyle("Fusion")
+        application.setFont(system_font)
+        if hints is not None:
+            hints.contrastPreferenceChanged.connect(
+                lambda _preference: apply_theme(application, application.property("testboxTheme"))
+            )
     palette = QtGui.QPalette()
     roles = {
         "Window": "window", "WindowText": "text", "Base": "input", "AlternateBase": "panel",
@@ -510,7 +623,10 @@ def apply_theme(application: QtWidgets.QApplication, theme: str) -> None:
         palette.setColor(QtGui.QPalette.ColorGroup.Disabled, getattr(QtGui.QPalette.ColorRole, role), QtGui.QColor(colors["disabled"]))
     application.setProperty("testboxTheme", theme)
     application.setPalette(palette)
-    application.setStyleSheet(build_stylesheet(theme))
+    high_contrast = hints is not None and hints.contrastPreference() == QtCore.Qt.ContrastPreference.HighContrast
+    application.setStyleSheet(build_stylesheet(
+        theme, text_size=max(10, application.font().pointSizeF()), high_contrast=high_contrast,
+    ))
     status_tokens = {"SUCCEEDED": "success", "FAILED": "danger", "ABANDONED": "abandoned",
                      "RUNNING": "info", "PENDING": "info"}
     for widget in application.allWidgets():

@@ -76,7 +76,7 @@ finally: r.close()
             raise AssertionError("Installed task/user-plugin storage escaped temporary user data")
         if bundled.name != "_bundled_plugins" or module.parent not in bundled.parents:
             raise AssertionError("Official plugins were not loaded from installed package resources")
-        for name in ("logo.ico", "logo.svg"):
+        for name in ("logo.ico", "logo.svg", "chevron-down.png"):
             if not (module.parent / "assets" / name).is_file():
                 raise AssertionError(f"Missing installed GUI asset: {name}")
         metadata = json.loads((bundled / "data-generator" / "data" / "metadata.json").read_text())

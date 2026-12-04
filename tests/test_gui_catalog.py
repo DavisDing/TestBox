@@ -89,8 +89,12 @@ class GuiCatalogTests(unittest.TestCase):
         self.assertEqual(self.visible_commands(), [])
 
     def test_successful_configuration_only_updates_recent_and_keyboard_works(self):
-        self.card().setFocus()
-        QtTest.QTest.keyClick(self.card(), QtCore.Qt.Key.Key_Return)
+        open_button = self.card().open_btn
+        open_button.setFocus()
+        QtTest.QTest.keyPress(open_button, QtCore.Qt.Key.Key_Return)
+        self.assertTrue(open_button.isDown())
+        self.assertEqual(self.window.stack.currentIndex(), 0)
+        QtTest.QTest.keyRelease(open_button, QtCore.Qt.Key.Key_Return)
         self.assertEqual(self.window.stack.currentIndex(), 1)
         self.assertEqual(self.catalog.preferences.recent, [('sample-plugin', 'sample.run')])
         self.window.navigate_to_command('other.run')
@@ -110,6 +114,42 @@ class GuiCatalogTests(unittest.TestCase):
                            for index in range(self.catalog.cards_layout.count())
                            if hasattr(self.catalog.cards_layout.itemAt(index).widget(), 'command_name')]
         self.assertEqual(layout_commands, ['sample.run', 'other.run'])
+
+    def test_card_can_cancel_a_press_and_reflows_without_losing_focus(self):
+        self.window.resize(1120, 720)
+        self.app.processEvents()
+        card = self.card()
+        button = card.open_btn
+        button.setFocus()
+        self.assertEqual(self.catalog._card_columns, 2)
+
+        self.window.resize(760, 520)
+        self.app.processEvents()
+        self.assertEqual(self.catalog._card_columns, 1)
+        self.assertIs(self.app.focusWidget(), button)
+        self.assertFalse(card.isHidden())
+
+        left_button = QtCore.Qt.MouseButton.LeftButton
+        QtTest.QTest.mousePress(button, left_button)
+        self.assertTrue(button.isDown())
+        self.assertEqual(self.window.stack.currentIndex(), 0)
+        outside = QtCore.QPoint(-16, -16)
+        QtTest.QTest.mouseMove(button, outside)
+        self.assertFalse(button.isDown())
+        QtTest.QTest.mouseRelease(button, left_button, pos=outside)
+        self.assertEqual(self.window.stack.currentIndex(), 0)
+
+        QtTest.QTest.mousePress(button, left_button)
+        QtTest.QTest.mouseMove(button, outside)
+        QtTest.QTest.mouseMove(button, button.rect().center())
+        self.assertTrue(button.isDown())
+        QtTest.QTest.mouseRelease(button, left_button)
+        self.assertEqual(self.window.stack.currentIndex(), 1)
+
+        nav = self.window.nav_list
+        self.assertEqual(nav.currentRow(), 0)
+        QtTest.QTest.mouseClick(nav.viewport(), left_button, pos=nav.visualItemRect(nav.item(0)).center())
+        self.assertEqual(self.window.stack.currentIndex(), 0)
 
     def test_refresh_preserves_filters_but_explicitly_rescans(self):
         self.catalog.search_input.setText('操作')

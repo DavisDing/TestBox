@@ -1,5 +1,6 @@
 include testbox_build.py
 recursive-include testbox/assets *.ico *.svg
+include testbox/assets/chevron-down.png
 recursive-include plugins manifest.yaml README.md requirements.txt *.py *.json *.yaml *.txt *.md
 prune workspace
 prune build

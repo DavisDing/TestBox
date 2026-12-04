@@ -484,6 +484,10 @@ class Plugin:
 ''', encoding="utf-8")
         self.window.execute_task("data.mock", {"count": 1, "format": "json"})
         self._wait_until(lambda: self.window.runtime.count_tasks() == 1)
+        self.assertFalse(self.window.running_nav_item.isHidden())
+        self.window.switch_page(4)
+        self.window.nav_list.setCurrentItem(self.window.running_nav_item)
+        self.assertEqual(self.window.stack.currentIndex(), 2)
         QtTest.QTest.mouseClick(self.window.page_running.cancel_btn, QtCore.Qt.MouseButton.LeftButton)
         self.assertFalse(self.window.page_running.cancel_btn.isEnabled())
         self._wait_until(lambda: self.window.stack.currentIndex() == 3)
@@ -491,6 +495,7 @@ class Plugin:
         self.assertEqual(self.window.runtime.get_task(task_id)["status"], "CANCELLED")
         self.assertEqual(self.window.runtime.get_task_result(task_id)["status"], "cancelled")
         self.assertIsNone(self.window._active_worker)
+        self.assertTrue(self.window.running_nav_item.isHidden())
         self._assert_no_messages()
 
     def test_gui_report_export_uses_runtime_for_core_report(self):

@@ -82,10 +82,11 @@ $guiQtImportArgs = @(
     "--hidden-import", "PySide6.QtWidgets",
     "--hidden-import", "PySide6.QtSvg"
 )
+$guiChevron = Join-Path $repoRoot "testbox\assets\chevron-down.png"
 & python -m PyInstaller --noconfirm --clean --onedir --windowed --name TestBox-GUI --icon $appIcon `
     --distpath $guiDist --workpath (Join-Path $repoRoot "build\pyinstaller-gui") --specpath (Join-Path $repoRoot "build\specs\gui") `
     @coreImportArgs @evidenceImportArgs @guiQtImportArgs `
-    @pluginHiddenImportArgs --add-data "$pluginsSource;plugins" (Join-Path $repoRoot "testbox\gui.py")
+    @pluginHiddenImportArgs --add-data "$pluginsSource;plugins" --add-data "$guiChevron;testbox/assets" (Join-Path $repoRoot "testbox\gui.py")
 $exitCode = $LASTEXITCODE
 if ($exitCode -ne 0) {
     throw "PyInstaller GUI build failed with exit code $exitCode"
