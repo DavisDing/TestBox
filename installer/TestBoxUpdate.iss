@@ -1,9 +1,9 @@
 #define AppName "TestBox GUI Incremental Update"
 #ifndef AppVersion
-#define AppVersion "1.0.34"
+#define AppVersion "1.0.35"
 #endif
 #ifndef UpdatePackage
-#define UpdatePackage "TestBox-GUI-update-v1.0.34.zip"
+#define UpdatePackage "TestBox-GUI-update-v1.0.35.zip"
 #endif
 
 [Setup]
