@@ -77,7 +77,20 @@ jobs:
               fi
             else
               git tag -a "$release_tag" "$checkout_ref" -m "TestBox $release_tag"
-              git push origin "$release_tag"
+              # A transient remote error can reject the tag after the branch
+              # push succeeded. Retry the same tag without moving either ref.
+              tag_ref="refs/tags/$release_tag"
+              for attempt in 1 2 3; do
+                if git push origin "$tag_ref"; then
+                  break
+                fi
+                if [[ "$attempt" == 3 ]]; then
+                  echo "Failed to push $tag_ref for $checkout_ref after $attempt attempts" >&2
+                  exit 1
+                fi
+                echo "::warning::Failed to push $tag_ref (attempt $attempt); retrying"
+                sleep "$((attempt * 5))"
+              done
             fi
           else
             # PRs and manually dispatched verification runs build the checked
