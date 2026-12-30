@@ -1,6 +1,6 @@
 #define AppName "TestBox CLI"
 #ifndef AppVersion
-#define AppVersion "1.0.36"
+#define AppVersion "1.0.37"
 #endif
 #define AppPublisher "TestBox"
 #define AppExeName "TestBox.exe"
