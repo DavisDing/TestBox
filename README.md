@@ -1,236 +1,283 @@
 # TestBox
 
-TestBox 是面向测试工程师的本地化、插件化测试效能工具框架。它通过统一 CLI、任务工作区和插件 SDK，把测试数据生成、SQL 字段解析、环境检查等高频工具纳入同一套可追溯运行机制。
+TestBox 是面向测试工程师的本地工具箱。你可以按订单号核对两份数据、从建表语句生成字段清单和测试数据，或把用例截图整理成 Word 报告。桌面端和命令行共用 **9 个官方插件、10 条命令**，核心流程无需账号、服务器或数据库连接。
 
-> 当前仓库已完成本地 CLI、桌面 GUI、插件发现与校验、Host 子进程执行、任务工作区、结构化结果/报告，以及 Data Generator、SQL Parser 和 Evidence Tool 插件。
+[下载 Windows 安装包和 Python wheel](https://github.com/DavisDing/TestBox/releases) · [安装](#安装) · [订单比对示例](#用四笔订单试一次比对) · [命令索引](#命令索引) · [开发与验证](#开发与验证)
 
-## 文档导航
+![TestBox 桌面端工具目录，按数据、证据、解析和 SQL 分组展示十项工具](docs/screenshots/catalog.png)
 
-| 文档 | 用途 |
-| --- | --- |
-| [需求基线](./docs/REQUIREMENT.md) | 定义产品目标、用户场景、功能范围和验收标准 |
-| [技术设计基线](./docs/DESIGN.md) | 定义 Runtime、CLI、插件、任务、数据流和 GUI 边界 |
-| [AI 长期上下文](./docs/AI_CONTEXT.md) | 定义长期架构原则、插件规则和 Agent 协作约束 |
-| [历史文档归档](./docs/archive/) | 保存已迁移的 PRD、技术设计、插件规范和 UI 规范 |
+## 安装
 
-## 当前能力
+### Windows 安装包
 
-- 交付本地 CLI、插件发现与运行、独立工作区、日志、结构化结果和 Markdown 报告。
-- 首批 P0 插件：Data Generator、SQL Parser，以及基于字段清单生成查询语句的 SQL Select。
-- 桌面 GUI 从插件 Schema 生成参数表单，并提供 Excel 用例识别、截图标注和 Word 证据报告的专用流程。
-- 插件市场、AI 插件和远程执行仍不属于当前交付范围。
+在 [Releases](https://github.com/DavisDing/TestBox/releases) 选择所需组件。**首次安装、跳过中间版本升级或从旧合包迁移，请选 Install**。仅从对应的上一正式版本升级时可选 Setup。下表中的 `X.Y.Z` 代表目标版本号。
 
-## 桌面端
+| 用途 | 完整安装 | 同组件增量升级 |
+| --- | --- | --- |
+| 可视化操作、交互截图 | `TestBox-GUI-Install-vX.Y.Z.exe` | `TestBox-GUI-Setup-vX.Y.Z.exe` |
+| 命令行、脚本、批量导入截图 | `TestBox-CLI-Install-vX.Y.Z.exe` | `TestBox-CLI-Setup-vX.Y.Z.exe` |
 
-安装桌面与证据插件依赖并启动：
-
-```text
-python3 -m venv .venv
-.venv/bin/python -m pip install -e '.[desktop,evidence]'
-.venv/bin/python -m testbox.gui
-```
-
-也可执行 `testbox gui` 或安装后使用 `testbox-gui`。截图仅保存在本地任务工作区；macOS 首次截图时需要授予屏幕录制权限。
-
-从工具目录选择要完成的操作。可以拖入文件，数据及结构工具也支持切换到批量文件或粘贴 SQL。默认使用文件扩展名识别格式，根据需要展开解析设置或高级设置。
-
-| 想完成的操作 | 最短路径 |
-| --- | --- |
-| 生成示例测试数据 | 打开“生成测试数据”，直接点击“生成数据”即可得到 10 条 JSON 客户测试数据 |
-| 查看或比较数据 | 选择文件并点击预览或比对。预览样本在当前页显示，修改输入后需重新预览 |
-| 检查数据质量 | 选择文件后点击“添加规则”，按类型填写字段。也可粘贴完整规则 JSON |
-| 解析 SQL 并生成 SELECT | 选择 DDL 并解析。在结果页点击“生成 SELECT” |
-| 生成码值校验 SQL | 选择测试清单、码值来源和实际引擎版本。业务关联键可来自清单或“设置关联字段”。生成的脚本可在结果页直接查看 |
-| 生成测试证据 | 选择用例工作簿，按需切换到“导入已有截图”。状态回写生成独立 Excel 副本 |
-
-侧栏的“设置…”可切换白色、黑色和蓝灰三种主题，选择会自动保存。任务执行期间可从侧栏的“当前任务”回到运行页。
-
-CLI 的常用文件参数可以直接写在命令名后。带空格的路径用引号包起来，复杂参数仍可以用 `--set` 或 `--params-file`。
-
-```text
-testbox run data.mock --template retail_customer
-testbox run data.preview "sample orders.csv"
-testbox run data.compare expected.csv actual.csv
-testbox run sql.parse schema.sql
-```
-
-“工具目录”按插件声明自动分组，支持中文名称搜索、分类筛选、收藏和最近使用。最近使用记录本机桌面最近成功打开配置的 12 个命令；收藏和最近使用只保存插件/命令 ID，不保存任务参数。
-
-文件选择器的 `Look in` 目录栏支持直接编辑或粘贴目录路径，按 Enter 跳转；也可使用 `Ctrl+L` 聚焦目录栏。粘贴目录只用于定位，仍需选中具体文件后才会作为插件输入。
-
-## Python 发行包安装
-
-在新虚拟环境中安装实际下载的 wheel（将文件名替换为目标版本）；仅 CLI 不需要桌面依赖：
-
-```text
-python -m pip install ./testbox-X.Y.Z-py3-none-any.whl
-# GUI 和证据流程
-python -m pip install './testbox-X.Y.Z-py3-none-any.whl[desktop,evidence]'
-testbox --json plugin list
-```
-
-wheel 包含九个官方插件（十个命令）及其 Schema、配置、固定数据和 GUI 图标，可以从任意工作目录启动。任务与用户插件不写入 Python 安装目录：Windows 使用 `%LOCALAPPDATA%\TestBox`，其他平台使用 `${XDG_DATA_HOME:-~/.local/share}/testbox`。源码/可编辑安装仍使用源码项目的 `plugins/` 和 `workspace/`；显式 `Runtime(root)` 保持独立目录行为。
-
-安装后验证可在源码仓库执行以下脚本，`--python` 应指向刚创建的虚拟环境（Windows 为 `.venv\Scripts\python.exe`）：
-
-```text
-python scripts/smoke_installed.py --python /path/to/clean/venv/bin/python
-# 已安装 desktop/evidence extra 时
-python scripts/smoke_installed.py --python /path/to/clean/venv/bin/python --gui --evidence
-```
-
-脚本从空工作目录和隔离子进程启动，使用临时用户数据；GUI 为 offscreen 验证，Evidence 使用合成 Excel/图片，不代替真实屏幕录制权限或 Windows 安装器验收。
-
-## 统一使用方式（设计目标）
-
-```text
-testbox plugin list
-testbox run data.mock --count 100 --format csv --seed 10001
-testbox run sql.parse --input ./schema.sql --format xlsx
-testbox run sql.select --input ./workspace/<task-id>/output/<task-id>.xlsx --dialect mysql
-testbox task show <task-id>
-```
-
-插件命令采用小写点分格式；每次运行由 Core 分配任务 ID，并将日志、`result.json`、报告和输出文件保存到独立工作区。实现时请优先遵循 Core 文档第 23 节与 SDK 文档第 20 节。
-
-## 本地运行
-
-在仓库根目录直接运行：
-
-```text
-python3 -m testbox.cli plugin list
-python3 -m testbox.cli run data.mock --set count=100 --set format=csv --set seed=10001
-python3 -m testbox.cli run sql.parse --set input=./schema.sql --set format=csv
-```
-
-源码运行的工作区默认保存在 `workspace/<task-id>/`。测试可用 `python3 -m unittest discover -s tests` 执行。
-
-## 插件包管理
-
-插件包为 ZIP 文件，根目录必须直接包含 `manifest.yaml`。安装会先在临时目录完成校验，成功后才启用；卸载只接受清单名称与目录一致的已安装用户插件。源码与已安装发行包的官方资源均不能卸载。
-
-插件会以当前用户权限执行本地代码；能力声明不是系统安全沙箱，当前也没有发布者验签。仅安装信任的代码，CLI 用 `--trust-code` 明确确认，GUI 会在确认框展示能力与风险。源码运行的用户安装/覆盖副本放在用户数据目录的 `plugins/`，卸载覆盖副本后会恢复官方插件。Host 不继承任意环境变量；插件专属 `TESTBOX_<PLUGIN>_*` 配置仍通过 SDK 的 `context.config` 显式提供。
-
-```text
-python3 -m testbox.cli plugin package ./plugins/data-generator --output ./dist/data-generator-1.0.0.zip
-python3 -m testbox.cli plugin install ./dist/data-generator-1.0.0.zip --trust-code
-python3 -m testbox.cli plugin uninstall data-generator
-```
-
-执行工作区可以取消当前窗口任务；取消会强制停止 Host 并保存取消状态。POSIX 会清理同组后代，主动脱离组和 Windows 全树隔离仍需系统沙箱。任务报告可在 GUI 报告区导出，CLI 使用 `python3 -m testbox.cli task report <任务ID> --output ./report.md`。
-
-CSV/TXT 导出对可能被表格程序识别为公式的字符串加前置单引号（包括表头），真正的数值保留。需要原始字符串时选择 JSON。详细修复、更新中断恢复边界、系统沙箱和签名发布设计见 [安全加固方案](docs/SECURITY_HARDENING.md)。
-
-新增插件应在自己的 `manifest.yaml` 声明目录信息，例如以下片段（其余必填字段仍需提供）：
-
-```yaml
-name: network-tools
-display_name: 网络工具
-category: network
-category_display_name: 网络诊断
-commands:
-  - name: network.inspect
-    display_name: 检查网络配置
-    description: 查看本机网络配置
-    input_schema: schemas/network.inspect.json
-```
-
-`category` 是分组键，相同键进入同一分组；`category_display_name` 是分组显示名。可以自由声明新分组，无需修改核心或 GUI 名称表。同一分组建议统一显示名；冲突时目录按插件 ID 顺序选择首个显式名称并提示。三个显示名称字段为可选字符串，最长 100 字符；旧插件缺少或留空时使用对应 ID/分组键。安装后目录自动更新，手动添加到插件目录后点击“刷新插件目录”。
-
-## Windows 使用
-
-Windows 发行版按用途拆为**独立的 CLI 和 GUI 产品**，分别安装、分别增量更新：
-
-| 产品 | 完整安装程序 | 增量安装程序 | 默认安装目录 |
-| --- | --- | --- | --- |
-| CLI | `TestBox-CLI-Install-vX.Y.Z.exe` | `TestBox-CLI-Setup-vX.Y.Z.exe` | `%LOCALAPPDATA%\Programs\TestBox CLI` |
-| GUI | `TestBox-GUI-Install-vX.Y.Z.exe` | `TestBox-GUI-Setup-vX.Y.Z.exe` | `%LOCALAPPDATA%\Programs\TestBox GUI` |
-
-CLI 包不携带 PySide6/Qt 桌面运行时，适合命令行任务；GUI 包单独携带桌面端。两者可同时安装，并共享 `%LOCALAPPDATA%\TestBox\` 下的用户插件、工作区和任务历史；卸载任一产品不会删除这些用户数据。安装目录不得与共享用户数据或另一产品重叠；增量安装失败会显示更新器诊断并停止，更新器会尝试恢复旧文件。为避免旧版卸载规则误删用户文件，完整重装会重置卸载日志；未登记的旧文件可能保留，不会自动递归清理。
+两者可以同时安装，独立更新，共享用户插件与任务历史。CLI 安装包不含 Qt，`TestBox.exe gui` 无法启动桌面端。使用默认安装目录时，在 PowerShell 中运行下列对应命令。
 
 ```powershell
-# CLI
-& "$env:LOCALAPPDATA\Programs\TestBox CLI\TestBox\TestBox.exe" plugin list
-& "$env:LOCALAPPDATA\Programs\TestBox CLI\TestBox\TestBox.exe" run data.mock --count 100 --format csv --seed 10001
-
-# GUI
 & "$env:LOCALAPPDATA\Programs\TestBox GUI\TestBox-GUI\TestBox-GUI.exe"
+$TestBox = "$env:LOCALAPPDATA\Programs\TestBox CLI\TestBox\TestBox.exe"
+& $TestBox plugin list
 ```
 
-冻结的 CLI 安装包不包含桌面端，因此 `TestBox.exe gui` 会提示安装 GUI 包；从源码或普通 Python 安装运行该子命令仍可启动桌面端。CLI 保留官方插件和 Evidence Tool 的非交互处理能力；需要 Evidence Tool 的交互式截图选择等 Qt 功能时，请使用 GUI 包。
+下文命令使用 Python 安装产生的 `testbox` 入口。Windows 独立 CLI 用户可将开头的 `testbox` 换成上面的 `& $TestBox`。
 
-每个产品的 Release 资产各自包含版本化更新 ZIP 和 manifest：
+<details>
+<summary>安装目录和更新文件</summary>
 
-```text
-TestBox-CLI-update-vX.Y.Z.zip
-TestBox-CLI-update-manifest.json
-TestBox-GUI-update-vX.Y.Z.zip
-TestBox-GUI-update-manifest.json
-```
+- CLI 和 GUI 的安装目录必须互相独立，均不能与用户数据目录重叠。卸载组件时保留共享数据。完整重装可能保留未登记的旧文件。
+- 安装目录中的 `TestBox-CLI-Updater.exe` 和 `TestBox-GUI-Updater.exe` 默认分别获取对应组件的清单。以 CLI 为例，`TestBox-CLI-update-manifest.json` 和 `TestBox-CLI-update-vX.Y.Z.zip` 供更新器使用。独立插件 ZIP 用于按需安装或覆盖插件。
+- 更新器检查组件、基线版本、文件路径和 SHA-256，失败时尝试回滚。若提示恢复失败，请保留诊断信息和备份目录。当前未启用发布者签名。
 
-增量更新只接受同一产品、对应上一正式版本的 manifest；安装目录和更新清单隔离，避免 GUI 更新删除 CLI 文件（或反向删除）。旧的“CLI + GUI 合包”不能直接用新分包增量更新；请下载对应的新版完整安装程序迁移。新安装器不会删除旧安装目录或 `%LOCALAPPDATA%\TestBox\` 用户数据。
+</details>
 
-CLI 和 GUI 安装目录分别包含 `TestBox-CLI-Updater.exe`、`TestBox-GUI-Updater.exe`。它们会按自身产品自动下载对应 manifest，校验 SHA-256 后仅替换受管文件。手动更新示例：
+### Python 安装
 
-```text
-TestBox-CLI-Updater.exe --manifest-url https://github.com/DavisDing/TestBox/releases/latest/download/TestBox-CLI-update-manifest.json
-TestBox-GUI-Updater.exe --manifest-url https://github.com/DavisDing/TestBox/releases/latest/download/TestBox-GUI-update-manifest.json
-```
-
-发布的独立 `data-generator`、`sql-parser`、`sql-select`、`evidence-tool`、`data-preview`、`data-compare`、`schema-diff` 与 `data-check` ZIP 是插件包，可额外安装或覆盖升级插件；它们不与 Windows 程序合并为同一个下载文件。Windows 发行版使用 PyInstaller `onedir`，用户应运行 EXE 安装程序而不是直接解压绿色包。
-
-GitHub Actions 发布规则：每次推送到 `main` 或 `master`，都会自动创建一个正式 Release。工作流以最新 `vX.Y.Z` 标签为基准将补丁版本加 `0.0.1`，自动同步 `pyproject.toml`、运行时版本和四个 Windows 安装器版本、创建对应标签并发布构建产物。首次自动发布使用仓库声明的版本号。Pull Request 只执行验证，不会发布 Release。
-
-### Windows 原生安装器验收
-
-CI 在编译完整安装器后调用 `scripts/smoke_windows_installers.py`，执行安装、运行、合成增量更新、锁文件故障回滚、重装和卸载，并检查用户数据、未登记文件及另一组件未被破坏。失败时保留进程/Inno 日志和 `summary.json` 到 `testbox-windows-installer-smoke` 构建产物。
-
-该入口**仅允许无既有 TestBox 注册的 GitHub-hosted Windows 临时 runner**，拒绝本机和 self-hosted runner。它不删除工作区或按进程名称杀进程；超时仅终止本次启动的进程树，退出时只卸载路径仍与本次测试一致的组件。合成增量包验证机制，不代替相邻正式版本兼容性；未实际执行流水线前不能宣称 Windows 原生验收通过。
-
-## 任务历史与清理
-
-任务状态和摘要保存于 `workspace/task_history.sqlite3`。查看任务或删除指定日期前的工作区：
-
-```text
-testbox task show <task-id>
-testbox workspace clean --before 2026-01-01 --confirm
-```
-
-## Data Generator 规则
-
-`data.mock` 支持默认个人信息、客户/账户/产品/交易金融模板，以及 `rules`、规则集、SQL DDL、Excel 字段清单驱动的字段规则。字段唯一性由 `unique` 显式控制，只保证本次任务内不重复；地址可按全国、省、市筛选，手机号使用常用中国大陆号段。
-
-数据可输出 JSON、CSV、XLSX、TXT、SQL 或 ZIP 包；SQL 输出支持 MySQL、PostgreSQL、SQL Server、Oracle、SQLite 的批量 `INSERT` 与安全字面量转义。
-
-Data Generator 的大陆省市区县街道及港澳台数据引用 [modood/Administrative-divisions-of-China](https://github.com/modood/Administrative-divisions-of-China/tree/c49d495b40ac73eb1a66f6eeae5f8fd10696f035)，上游许可证为 WTFPL-2.0；固定版本、许可证和校验值保留在插件资源目录。
-
-## 多格式解析预览、数据比对、结构比对与质量检查
-
-GUI 选择 `data.compare`、`sql.diff`、`data.check` 或 `data.preview` 后，先导入文件（结构比对也可粘贴多行 SQL），在“导入与解析预览”调整编码、列分隔符、记录分隔符、表头、Excel Sheet、JSON 数据路径。点击相应侧的解析预览；调整后旧预览失效，再次点击重跑。解析配置同步到正式任务，预览与比对使用相同解析器。预览产生独立可追溯任务，只展示前20行，但解析校验基于全部有界输入。
-
-- `data.preview`：CSV/TSV、分隔TXT、JSON/JSONL、XLSX/XLSM解析与标准化样本。
-- `data.compare`：位置、单/组合主键、无序多重集合比对；列映射、忽略列、严格类型与显式数值容差；输出JSON/CSV/Markdown。
-- `sql.preview` / `sql.diff`：有验证覆盖的CREATE TABLE、单表SELECT投影、显式列INSERT，以及结构清单；未知/不支持信息不可当成一致。不执行SQL。
-- `data.check`：必填、组合唯一、类型、枚举、范围、长度、跨字段比较、行数；错误/警告分级，声明式规则，不自动回写。
+需要 Python 3.11 或更高版本。使用源码时，先下载仓库并进入项目根目录。已有源码可以直接创建虚拟环境。
 
 ```sh
-# TXT：多字符列分隔符、自定义记录分隔符
-python -m testbox.cli run data.preview --set input=sample.txt --set 'options={"format":"txt","delimiter":"||","record_separator":"<EOR>"}'
-
-# CSV 与 JSON 按业务主键比对，显式转换 id 类型
-python -m testbox.cli run data.compare --set left=expected.csv --set right=actual.json --set mode=key --set 'keys=["id"]' --set 'left_normalize={"types":{"id":"integer"}}'
-
-# 直接粘贴 SQL 的结构比对（SELECT 未声明类型/约束时结论可为 inconclusive）
-python -m testbox.cli run sql.diff --set 'left_text=CREATE TABLE t (id INTEGER);' --set 'right_text=SELECT id FROM t;'
-
-# 质量检查
-python -m testbox.cli run data.check --set input=actual.json --set 'rules=[{"type":"required","fields":["id"]},{"type":"unique","fields":["id"]}]'
+git clone https://github.com/DavisDing/TestBox.git
+cd TestBox
 ```
 
-`success` 表示任务完成，不代表业务数据一致或质量达标；分别看 `equal`、`verdict`、`passed`。非法解析/超限直接失败；明细截断不改变全量计数。空白记录默认按共享解析配置跳过，可显式关闭；JSON缺失字段保持缺失。所有输入原文件不变，预览与报告可能包含原始值，日志脱敏不等于产物自动脱敏。
+**macOS / Linux**
 
-Excel需要已有可选openpyxl（evidence extra）；不重新计算公式，缓存值缺失会告警。旧XLS、固定宽TXT、目录/多Sheet批量、任意日期格式、完整复杂SQL/跨方言语义等价尚未支持。完整参数、规则和边界见各插件README。
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[desktop,evidence]'
+testbox gui
+```
 
-## 暂停提供的功能
+**Windows PowerShell**（以已安装 Python 3.11 为例）
 
-旧版 Office 格式转换插件已按用户决定移除，不再随发行包提供或参与构建检查。现有插件不依赖 LibreOffice；旧 `.xls`、`.doc`、`.ppt` 转换暂不支持。
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e ".[desktop,evidence]"
+testbox gui
+```
+
+也可以用 `testbox-gui` 或 `python -m testbox.gui` 启动。只需基础命令行时，安装命令改用 `python -m pip install -e .`。按需选择可选依赖。
+
+| 选项 | 使用场景 |
+| --- | --- |
+| `desktop` | PySide6 桌面界面 |
+| `evidence` | openpyxl 读取 Excel 数据集，python-docx 和 Pillow 处理证据报告与截图 |
+| `desktop,evidence` | 交互截图、标注及上述全部功能 |
+
+已有下载好的 wheel 时，在虚拟环境中用实际文件名替换下方示例，省去源码安装步骤。wheel 已包含官方插件和资源。
+
+```sh
+python -m pip install "./testbox-X.Y.Z-py3-none-any.whl[desktop,evidence]"
+testbox plugin list
+```
+
+## 用四笔订单试一次比对
+
+准备 [基准表 orders.csv](docs/examples/orders.csv) 和 [实际表 actual.csv](docs/examples/actual.csv)。两份文件都是合成数据，可直接保存到本地。截图来自当前 PySide6 桌面端的离屏运行，分别展示黑色、白色和蓝灰主题。
+
+1. 打开 **预览数据**，选择 `orders.csv`，点击 **预览数据**。确认表头、四行订单和金额都能正确读取。
+2. 打开 **比对数据**，左侧选择 `orders.csv`，右侧选择 `actual.csv`。比较模式选 **按主键**，主键字段填 `["订单号"]`，点击 **比对数据**。
+3. 结果页显示 **数据有差异**。打开 Markdown 或 CSV 明细，核对下面两处变化。可单独导出文件，也可点击 **导出全部（ZIP）**。
+
+| 预览基准文件 | 按订单号配对 |
+| --- | --- |
+| ![白色主题下预览订单字段和四行样本](docs/screenshots/preview.png) | ![蓝灰主题下设置左右文件和订单号主键](docs/screenshots/compare.png) |
+
+| 订单号 | 字段 | 基准值 | 实际值 |
+| --- | --- | --- | --- |
+| A001 | 订单金额 | 299.00 | 279.00 |
+| A004 | 订单状态 | 待发货 | 已发货 |
+
+![比对任务详情显示数据有差异，可查看或导出 JSON、CSV 和 Markdown 三份报告](docs/screenshots/result.png)
+
+### 用命令行复现
+
+在仓库根目录运行以下命令。[参数文件](docs/examples/compare.json) 已指定两份文件和主键。相对路径按运行命令的目录解析。
+
+```sh
+testbox run data.preview docs/examples/orders.csv
+testbox --json run data.compare --params-file docs/examples/compare.json
+```
+
+应得到 `status = "success"`、`data.equal = false`、`data.difference_count = 2`。自动化脚本先检查进程退出码和 `status`，再检查下表中的业务字段。
+
+| 命令 | 成功执行后看什么 |
+| --- | --- |
+| `data.compare` | `data.equal` 判断是否一致，`false` 表示发现差异 |
+| `data.check` | `data.passed` 判断是否通过，警告和错误分别统计 |
+| `sql.diff` | `data.verdict` 为 `equal`、`different` 或 `inconclusive`，最后一种表示信息不足 |
+| `sql.codecheck` | 检查脚本和生成计划。实际业务数据的校验结果须在目标引擎执行后取得 |
+
+退出码为 `0` 成功、`2` 参数或用法错误、`3` 插件管理错误、`4` 任务失败、`130` 取消。使用 `--json` 时，已执行的任务将结果写到标准输出，命令参数等错误信息写到标准错误。
+
+## 命令索引
+
+点击工具名查看对应插件的参数、示例和限制。运行 `testbox plugin inspect data.compare` 可查看插件信息。文件名含空格时请加引号。
+
+| 工具 | 命令 | 输入和结果 |
+| --- | --- | --- |
+| [生成测试数据](plugins/data-generator/README.md) | `data.mock` | 模板、字段规则、DDL 或字段清单 → JSON、CSV、XLSX、TXT、SQL 或 ZIP |
+| [预览数据](plugins/data-preview/README.md) | `data.preview` | 查看解析样本、总行数、来源位置和警告 |
+| [比对数据](plugins/data-compare/README.md) | `data.compare` | 按位置、单键或组合键、无序多重集合比对，输出差异明细 |
+| [检查数据质量](plugins/data-check/README.md) | `data.check` | 必填、唯一、类型、枚举、范围、长度、跨字段比较及行数检查 |
+| [解析 DDL 字段](plugins/sql-parser/README.md) | `sql.parse` | 建表语句 → JSON、CSV 或 XLSX 字段清单 |
+| [生成 SELECT](plugins/sql-select/README.md) | `sql.select` | 按表分组，将字段清单转为查询文本 |
+| [预览 SQL 结构](plugins/schema-diff/README.md) | `sql.preview` | 查看 SQL 或结构清单能确定的字段与未知信息 |
+| [比对 SQL 结构](plugins/schema-diff/README.md) | `sql.diff` | 比较两侧声明或可推断的结构，标明信息完整度 |
+| [生成码值校验 SQL](plugins/code-value-check/README.md) | `sql.codecheck` | 测试清单和映射配置 → SQL 脚本、生成计划和报告 |
+| [生成测试证据](plugins/evidence-tool/README.md) | `evidence.build` | Excel 用例和截图 → Word 报告、状态更新副本和追踪索引 |
+
+### 桌面操作
+
+- 在工具目录按 `Ctrl+F`（macOS 用 `⌘F`）搜索中文名称或命令。用方向键切换“全部 / 收藏 / 最近使用”，点星标只更改收藏。最近使用保留最近成功打开配置的 12 条不同命令。
+- 文件选择框中按 `Ctrl+L`，粘贴目录路径并按回车定位。选择文件后再确认。更改文件或解析设置会使上次预览失效。
+- 在“任务历史”按任务 ID、命令、状态或时间筛选。点击“查看详情”复制任务 ID、查看报告和日志。点击“打开配置”可修改参数，确认运行后才创建新任务。
+- 在“插件与诊断”选择一行，查看命令、声明能力、Core 兼容范围和实际加载路径。侧栏“设置…”可切换三种主题，切换时保留表单内容。
+
+## 常用流程
+
+以下示例在仓库根目录运行。包含内嵌 JSON 的命令使用 Bash / Zsh 引号规则。复杂参数或不同终端之间共享配置时，可用 `--params-file` 传入 UTF-8 JSON 对象。同一参数只指定一次。
+
+### 生成数据和检查质量
+
+桌面端打开“生成测试数据”后可直接生成 10 条客户模板 JSON。命令行需指定模板、字段规则或输入文件。使用相同版本、输入、参数和种子可以复现数据。单次最多 100,000 条，唯一性只对显式开启的字段和本次任务生效。模拟数据仅供测试，不可用于真实认证。
+
+```sh
+testbox run data.mock --template retail_customer --count 100 --format csv --seed 10001
+testbox --json run data.check docs/examples/orders.csv --set 'rules=[{"type":"required","fields":["订单号"]},{"type":"unique","fields":["订单号"]}]'
+```
+
+### 解析 DDL 并复用字段清单
+
+桌面端在“解析 DDL 字段”的成功结果页点击“生成 SELECT”。命令行用 [示例建表文件](docs/examples/orders.sql) 得到默认 JSON 清单，再导出给下游命令。将 `TASK_ID` 替换为第一条命令返回的任务 ID。
+
+```sh
+testbox run sql.parse docs/examples/orders.sql
+testbox task export TASK_ID TASK_ID.json --output fields.json
+testbox run sql.select fields.json --dialect mysql
+testbox run data.mock fields.json --count 10 --seed 7
+```
+
+### 比较 SQL 结构和生成码值校验脚本
+
+```sh
+testbox run sql.preview docs/examples/orders.sql
+testbox --json run sql.diff --set 'left_text=CREATE TABLE t (id INTEGER);' --set 'right_text=SELECT * FROM t;'
+testbox run sql.codecheck --params-file plugins/code-value-check/examples/config.json
+```
+
+第二条命令的 `SELECT *` 无法确定完整字段，预期结论为 `inconclusive`。纯 SQL 保存在 `.txt` 时需显式指定读取格式 `sql`。结构比对不判断复杂查询的语义等价性。
+
+[码值示例](plugins/code-value-check/examples/) 使用合成清单和文件映射，生成包含建表、写入结果表和查询的 SQLite 脚本。请先核对关联键、码值域、附加条件、引擎版本及写入范围。只需查询时选 `select_only`，同时移除保存范围等仅写入模式使用的参数。TestBox 不连接业务数据库，也不执行生成的 SQL。外部引擎需要分别验证，Trino 仅提供实验性只读生成。
+
+### 定宽文本和多表批处理
+
+- 预览、比对和质量检查共用读取设置。支持 CSV、TSV、分隔或定宽 TXT、JSON、JSONL、NDJSON、XLSX 和 XLSM。Excel 不执行宏或重算公式。旧版 XLS、DOC、PPT 转换和 XML 导入暂不提供。
+- 默认保留前导零、空格、大小写及数据类型。跨格式比对时可分别设置列映射、去空格和类型转换。比如 CSV 的字符串金额需要显式转为数值，才能使用数值容差。
+- 桌面端可添加文件夹当前层的数据文件。CLI 用 `inputs` 或 `left_inputs`、`right_inputs` 传文件数组。各工作表独立处理。默认按去扩展名的文件名和工作表名配对，单文件对允许文件名不同。
+- 每侧最多 100 个文件，展开和最终配对各最多 100 项。缺失配对、重名冲突或单项执行失败会使整批失败，已完成的报告留在工作区。预览默认展示前 20 行，修改输入或解析设置后需重新预览。
+
+以下示例需自备相应文件。`fixed.txt` 每行形如 `001张三`，无表头。两个工作簿按同名工作表比对。
+
+```sh
+testbox run data.preview fixed.txt --set 'options={"format":"fixed","widths":[3,2],"width_unit":"characters","has_header":false,"columns":["id","name"]}'
+testbox --json run data.compare expected.xlsx actual.xlsx --set 'left_options={"sheets":"all"}' --set 'right_options={"sheets":"all"}'
+```
+
+### 生成测试证据
+
+选择 XLSX/XLSM 用例文件。桌面交互模式下先确认列映射，再按 F8 截图、标注并保存。macOS 首次截图可能需要授予屏幕录制权限。已有图片时可选“导入已有截图”，按待执行项顺序或明确的 Excel 行号关联。
+
+```sh
+testbox run evidence.build cases.xlsx --interactive false --set 'screenshots=["step-1.png","step-2.png"]' --set 'row_indexes=[2,3]'
+```
+
+批处理需显式关闭交互模式。示例将两张图片分别关联到第 2、3 行。原工作簿保留，任务输出包含更新后的副本和 `evidence-index.json`。
+
+## 任务记录与导出
+
+通过侧栏“当前任务”返回运行页后，可取消当前窗口发起的任务。“任务历史”支持按状态、命令、时间和任务 ID 筛选。打开历史配置后需手动重新执行。将下列 `TASK_ID` 替换为实际值，单文件导出使用结果 `files` 中的相对路径。
+
+```sh
+testbox task list --command data.compare --status SUCCEEDED --limit 10
+testbox task show TASK_ID
+testbox --json task result TASK_ID
+testbox task report TASK_ID --output report.md
+testbox task export TASK_ID --archive --output outputs.zip
+```
+
+`task report` 导出任务报告，`task export` 导出成功任务登记的产物。每个 `workspace/<任务ID>/` 保存暂存输入、输出、日志、`manifest.json`、`result.json` 和 `report.md`。历史索引为 `workspace/task_history.sqlite3`。
+
+| 运行方式 | 工作区 | 用户插件 |
+| --- | --- | --- |
+| 项目根目录源码或可编辑安装 | 项目下的 `workspace/` | 用户数据目录下的 `plugins/` |
+| Windows 安装包或 Python wheel | 用户数据目录下的 `workspace/` | 用户数据目录下的 `plugins/` |
+
+Windows 用户数据目录为 `%LOCALAPPDATA%\TestBox`，其他平台为 `${XDG_DATA_HOME:-~/.local/share}/testbox`。找不到任务时先核对运行方式和工作区。诊断信息会脱敏，输入副本、预览、截图和报告仍可能包含原始业务值，分享前请检查。
+
+**清理前先导出所需文件。** `testbox workspace clean --before YYYY-MM-DD --confirm` 永久删除本地指定日期零点之前符合条件的工作区，保留历史索引。桌面端可另行勾选删除历史记录。仅保留索引无法恢复已清理的文件。
+
+## 常见问题
+
+| 现象 | 排查方法 |
+| --- | --- |
+| 找不到 `testbox` 命令 | 确认已激活安装项目的虚拟环境，或用 `python -m testbox.cli plugin list` 检查。Windows 独立安装包使用上面的 EXE 路径 |
+| CSV 金额相同却报差异 | 先预览两侧，核对字符串、数字、前导零与空格。金额按需在两侧设置 `types` 为 `decimal`，编号通常应保留字符串 |
+| 表格里出现前置单引号 | CSV/TXT 会保护可能被表格软件当作公式的字符串。要保留原始字符串可选择 JSON |
+| 显示任务成功却没有通过检查 | 读取 `data.equal`、`data.passed` 或 `data.verdict`，检查业务差异与规则报告 |
+| 批次失败或无法导出 | 在任务详情查看未配对项和单项错误，检查文件名、工作表名与数量上限。修正后重跑，成功任务才能导出登记产物 |
+| 结果页文本显示不全 | 文本预览最多读取 128 KiB。导出产物后查看完整文件，另行核对报告中的明细截断标记 |
+
+## 插件管理与安全
+
+插件以当前用户权限执行本地 Python 代码。子进程隔离用于处理异常，无法阻止恶意访问。安装前核对来源、能力声明和代码，确认信任后才使用 `--trust-code`。同名用户副本可覆盖官方插件，卸载用户副本后恢复内置版本。
+
+```sh
+testbox plugin validate ./plugins/data-preview
+testbox plugin package ./plugins/data-preview --output ./data-preview.zip
+testbox plugin validate ./data-preview.zip
+```
+
+安装可信包使用 `testbox plugin install ./data-preview.zip --trust-code`，替换已安装的用户副本需加 `--force`。卸载用户副本用 `testbox plugin uninstall data-preview`。官方资源受保护。插件 ZIP 根目录应直接包含 `manifest.yaml`。
+
+<details>
+<summary>为新插件声明工具名称和分组</summary>
+
+下面是清单片段。完整示例见 [data-preview 清单](plugins/data-preview/manifest.yaml)。同一 `category` 的命令归为一组，分组名称应保持一致。缺少显示名称时使用对应标识。桌面端安装后会刷新目录。
+
+```yaml
+name: data-preview
+display_name: 数据解析预览
+category: data
+category_display_name: 数据
+commands:
+  - name: data.preview
+    display_name: 预览数据
+    input_schema: schemas/data.preview.json
+```
+
+插件专属 `TESTBOX_<PLUGIN>_*` 配置由 Core 解析后经 SDK 的 `context.config` 传入。插件不得依赖任意宿主环境变量。
+
+</details>
+
+## 开发与验证
+
+在已安装项目依赖的源码环境中运行测试。缺少可选依赖时请核对跳过项。
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+验证发行包时，先把 wheel 安装到**仓库目录之外**的独立虚拟环境，再从源码根目录执行 `python scripts/smoke_installed.py --python <目标环境的Python路径>`。脚本会拒绝仓库内的模块路径，以排除误用源码。目标环境安装相应依赖后可加 `--gui --evidence`。离屏 GUI 和合成证据测试无法验证系统截图权限或真实桌面操作。
+
+[构建工作流](.github/workflows/build.yml) 在推送到 `main` 或 `master` 时准备补丁版本，完成构建和检查后发布。PR 只执行验证。Windows 原生安装、增量、回滚和卸载检查使用 [专用临时 runner 脚本](scripts/smoke_windows_installers.py)，仅允许无既有 TestBox 注册的 GitHub 托管 Windows 临时环境。合成增量测试与相邻正式版本升级需分别验收。
+
+- [需求与验收标准](docs/REQUIREMENT.md) · [技术设计](docs/DESIGN.md) · [安全加固方案](docs/SECURITY_HARDENING.md) · [项目上下文](docs/AI_CONTEXT.md) · [历史归档](docs/archive/)
+- [行政区划数据来源和许可](plugins/data-generator/data/THIRD_PARTY_NOTICES.md) · [固定版本与校验值](plugins/data-generator/data/metadata.json)。上游数据采用 WTFPL-2.0。

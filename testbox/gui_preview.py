@@ -4,6 +4,7 @@ import json
 from threading import Event
 from PySide6 import QtCore, QtWidgets
 from testbox.core.runtime import Runtime
+from testbox.gui_controls import disclosure_button
 
 
 OPTION_DEFAULTS = {
@@ -41,7 +42,10 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
     busyChanged = QtCore.Signal(bool)
 
     def __init__(self, runtime, root, form, metadata, parent=None):
-        super().__init__("解析预览", parent)
+        super().__init__(parent)
+        self.setObjectName("inputGroup")
+        self.setAccessibleName("解析预览")
+        self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Maximum)
         self.runtime, self.root, self.form, self.metadata = runtime, root, form, metadata
         self.worker = None
         self.editors = []
@@ -53,7 +57,10 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
         self._disposed = False
         layout = QtWidgets.QVBoxLayout(self)
         self.sources = QtWidgets.QTabWidget()
+        self.sources.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Maximum)
         self.sources.setDocumentMode(True)
+        self.sources.tabBar().setDrawBase(False)
+        self.sources.tabBar().setAutoHide(True)
         layout.addWidget(self.sources)
         try:
             initial = form.get_values()
@@ -64,8 +71,7 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
             pane_layout = QtWidgets.QVBoxLayout(pane)
             pane_layout.setContentsMargins(0, 4, 0, 0)
             toolbar = QtWidgets.QHBoxLayout()
-            settings_toggle = QtWidgets.QPushButton("解析设置")
-            settings_toggle.setCheckable(True)
+            settings_toggle = disclosure_button("解析设置")
             toolbar.addWidget(settings_toggle)
             button = QtWidgets.QPushButton(f"预览{source.get('label', '输入')}")
             toolbar.addWidget(button)
@@ -119,12 +125,15 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
         self.status = QtWidgets.QLabel("尚未预览")
         self.status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
+        self.status.setObjectName("mutedText")
         layout.addWidget(self.status)
         result_actions = QtWidgets.QHBoxLayout()
         self.result_details = QtWidgets.QPushButton("来源位置与解析详情")
+        self.result_details.setObjectName("quietButton")
         self.result_details.setCheckable(True)
         self.result_details.hide()
         self.task_button = QtWidgets.QPushButton("查看任务")
+        self.task_button.setObjectName("quietButton")
         self.task_button.hide()
         self.task_button.clicked.connect(lambda: self.taskRequested.emit(self.last_task_id))
         self.cancel_button = QtWidgets.QPushButton("取消预览")
@@ -142,6 +151,10 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
         layout.addWidget(self.item_selector)
         self.table = QtWidgets.QTableWidget()
         self.table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setShowGrid(False)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setDefaultSectionSize(max(34, self.fontMetrics().height() + 14))
+        self.table.horizontalHeader().setDefaultAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignLeft)
         self.table.setMinimumHeight(160)
         self.table.setMaximumHeight(300)
         self.table.hide()
@@ -395,8 +408,12 @@ class ParsingPreviewPanel(QtWidgets.QGroupBox):
                 value = row.get(key, "〈字段缺失〉") if isinstance(row, dict) else row[column]
                 text = json.dumps(value, ensure_ascii=False) if not isinstance(value, str) else value
                 self.table.setItem(index, column, QtWidgets.QTableWidgetItem(text[:2000]))
+        self.table.horizontalHeader().setStretchLastSection(False)
         self.table.resizeColumnsToContents()
         for index in range(self.table.columnCount()):
-            self.table.setColumnWidth(index, min(self.table.columnWidth(index), 320))
+            self.table.setColumnWidth(index, min(self.table.columnWidth(index) + 14, 320))
+        self.table.horizontalHeader().setStretchLastSection(True)
+        rows_height = self.table.rowCount() * self.table.verticalHeader().defaultSectionSize()
+        self.table.setMinimumHeight(min(300, rows_height + self.table.horizontalHeader().sizeHint().height() + 12))
         self.raw.setPlainText(json.dumps({"raw_rows":data.get("raw_rows", []), "locations":data.get("locations", []),
                                          "complete":data.get("complete"), "sample_truncated":data.get("sample_truncated")}, ensure_ascii=False, indent=2)[:20000])

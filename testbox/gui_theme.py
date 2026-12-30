@@ -9,8 +9,8 @@ from PySide6 import QtCore, QtGui, QtWidgets
 THEME_LABELS = {"light": "白色面板", "dark": "黑色面板", "slate": "蓝灰面板"}
 THEMES = {
     "dark": {
-        "window": "#18191D", "sidebar": "#202126", "panel": "#22242A", "input": "#1B1C21",
-        "raised": "#303239", "hover": "#393D47", "pressed": "#434956", "border": "#3C404A",
+        "window": "#1C1C1E", "sidebar": "#252527", "panel": "#2C2C2E", "input": "#202022",
+        "thumb": "#555559", "raised": "#38383B", "hover": "#393D47", "pressed": "#434956", "border": "#3C404A",
         "control_border": "#5C6270", "text": "#F5F6FA", "muted": "#B1B7C4", "disabled": "#9196A2",
         "accent": "#8CBFFF", "primary": "#80B6FF", "primary_hover": "#A4CBFF",
         "primary_pressed": "#62A4FB", "on_primary": "#101C2E", "selection": "#263D5A",
@@ -19,18 +19,18 @@ THEMES = {
         "info": "#A8CEFF", "info_bg": "#263750", "abandoned": "#F7B88B", "abandoned_bg": "#3B2E28",
     },
     "light": {
-        "window": "#F6F7F9", "sidebar": "#EBEDF2", "panel": "#FFFFFF", "input": "#FFFFFF",
-        "raised": "#F0F2F6", "hover": "#E6EAF1", "pressed": "#D9DFE9", "border": "#DCE0E8",
+        "window": "#F5F5F7", "sidebar": "#ECECF0", "panel": "#FFFFFF", "input": "#FFFFFF",
+        "thumb": "#FFFFFF", "raised": "#E8E9EE", "hover": "#E6EAF1", "pressed": "#D9DFE9", "border": "#DCE0E8",
         "control_border": "#858D9D", "text": "#1B1E27", "muted": "#525B6A", "disabled": "#727A8A",
-        "accent": "#0B55AE", "primary": "#105CB9", "primary_hover": "#0C51A5",
-        "primary_pressed": "#0A448D", "on_primary": "#FFFFFF", "selection": "#DFEBFF",
+        "accent": "#0B55AE", "primary": "#0064D8", "primary_hover": "#0C51A5",
+        "primary_pressed": "#0A448D", "on_primary": "#FFFFFF", "selection": "#D5E5FD",
         "on_selection": "#133E77", "success": "#17653A", "success_bg": "#E8F5ED",
         "warning": "#774C12", "warning_bg": "#FFF4DC", "danger": "#A12B39", "danger_bg": "#FCECEF",
         "info": "#184F94", "info_bg": "#E8F1FF", "abandoned": "#873F1B", "abandoned_bg": "#FFF0E6",
     },
     "slate": {
         "window": "#202938", "sidebar": "#283447", "panel": "#2B394D", "input": "#222D3D",
-        "raised": "#33455C", "hover": "#3D506A", "pressed": "#465B75", "border": "#495B74",
+        "thumb": "#526681", "raised": "#33455C", "hover": "#3D506A", "pressed": "#465B75", "border": "#495B74",
         "control_border": "#74859E", "text": "#F0F5FF", "muted": "#C2CEE0", "disabled": "#A2B0C3",
         "accent": "#A3CEFF", "primary": "#A3CEFF", "primary_hover": "#B8DAFF",
         "primary_pressed": "#83BBFA", "on_primary": "#14273D", "selection": "#3B5676",
@@ -66,7 +66,7 @@ QToolTip {
 }
 #nav::item {
     color: $muted;
-    min-height: 34px;
+    min-height: 39px;
     padding: 0 10px;
     border: 1px solid transparent;
     border-radius: 8px;
@@ -161,14 +161,14 @@ QToolTip {
 #catalogHeading {
     font-size: ${section_size}pt;
     font-weight: 700;
-    padding-top: 7px;
+    padding-top: 4px;
 }
 #catalogPluginHeading {
     color: $muted;
     font-weight: 600;
 }
 #toolCard {
-    min-height: 92px;
+    min-height: 74px;
     padding: 0;
     background-color: $panel;
     border: 1px solid $border;
@@ -212,8 +212,8 @@ QGroupBox::title {
     subcontrol-origin: margin;
     subcontrol-position: top left;
     left: 14px;
-    padding: 0 8px;
-    background-color: $window;
+    padding: 0 6px;
+    background-color: transparent;
     color: $muted;
     font-size: 12px;
 }
@@ -373,7 +373,7 @@ QProgressBar::chunk {
 }
 QTableWidget, QTableView, QListWidget, QListView, QTreeView, QTreeWidget {
     background-color: $input;
-    alternate-background-color: $panel;
+    alternate-background-color: $window;
     border: 1px solid $border;
     border-radius: 10px;
     gridline-color: $border;
@@ -385,6 +385,7 @@ QListWidget::item:selected {
     background-color: $selection;
     color: $on_selection;
 }
+QTableView::item { padding: 0 6px; }
 QHeaderView {
     background-color: $raised;
     border: none;
@@ -418,14 +419,25 @@ QTabBar::tab {
 QTabBar::tab:hover { background-color: $hover; color: $text; }
 QTabBar::tab:selected { background-color: $selection; color: $on_selection; }
 QTabBar::tab:selected:focus { border-color: $accent; }
-#catalogTabs { background-color: $raised; border-radius: 9px; }
-#catalogTabs::tab {
-    background-color: transparent;
-    margin: 2px;
-    border-radius: 7px;
+QLineEdit QToolButton {
+    min-height: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
 }
-#catalogTabs::tab:hover { background-color: $hover; }
-#catalogTabs::tab:selected { background-color: $selection; }
+#toolSearch { border-radius: 10px; padding-left: 5px; }
+#inputGroup { margin-top: 0; padding: 4px; }
+#quietButton, #backButton, #disclosure {
+    background-color: transparent;
+    border-color: transparent;
+    color: $accent;
+    padding: 1px 8px;
+}
+#disclosure { text-align: left; font-weight: 600; }
+#quietButton:hover, #backButton:hover, #disclosure:hover { background-color: $hover; }
+#quietButton:pressed, #backButton:pressed, #disclosure:pressed { background-color: $pressed; }
+#quietButton:focus, #backButton:focus, #disclosure:focus { border-color: $accent; }
+#quietButton:disabled, #backButton:disabled, #disclosure:disabled { color: $disabled; }
 QMenu, QMenuBar {
     background-color: $panel;
     color: $text;
@@ -497,7 +509,7 @@ QScrollBar::add-line, QScrollBar::sub-line {
     font-weight: 700;
 }
 #statusSuccess, #statusWarning, #statusFailed, #statusAbandoned, #statusCancelled {
-    font-size: 16px;
+    font-size: ${section_size}pt;
     font-weight: 700;
 }
 #statusSuccess { color: $success; }
@@ -548,7 +560,17 @@ def theme_color(token: str) -> QtGui.QColor:
 
 def navigation_icon(symbol: str) -> QtGui.QIcon:
     path = QtGui.QPainterPath()
-    if symbol == "tools":
+    if symbol == "search":
+        path.addEllipse(QtCore.QRectF(2, 2, 10.5, 10.5))
+        path.moveTo(11, 11)
+        path.lineTo(16, 16)
+    elif symbol == "refresh":
+        path.arcMoveTo(2, 2, 14, 14, 30)
+        path.arcTo(2, 2, 14, 14, 30, 305)
+        path.moveTo(15, 1.5)
+        path.lineTo(15, 5.5)
+        path.lineTo(11, 5.5)
+    elif symbol == "tools":
         for x, y in ((2, 2), (10, 2), (2, 10), (10, 10)):
             path.addRoundedRect(QtCore.QRectF(x, y, 6, 6), 1.4, 1.4)
     elif symbol == "history":
@@ -624,6 +646,7 @@ def apply_theme(application: QtWidgets.QApplication, theme: str) -> None:
     application.setProperty("testboxTheme", theme)
     application.setPalette(palette)
     high_contrast = hints is not None and hints.contrastPreference() == QtCore.Qt.ContrastPreference.HighContrast
+    application.setProperty("testboxHighContrast", high_contrast)
     application.setStyleSheet(build_stylesheet(
         theme, text_size=max(10, application.font().pointSizeF()), high_contrast=high_contrast,
     ))

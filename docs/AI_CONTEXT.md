@@ -138,6 +138,8 @@ Runtime 只将脱敏参数写入任务清单和 SQLite。执行请求仍可携�
 
 ## 7. 当前插件
 
+- `data-preview`、`data-compare`、`data-check` 分别提供 `data.preview`、`data.compare`、`data.check`，负责解析预览、数据比对、质量规则检查。
+- `schema-diff` 提供 `sql.preview` 和 `sql.diff`，负责结构预览和比对，保留无法确定的结论。
 - `data-generator`：命令 `data.mock`，生成可复现模拟数据，包含规则化输入和固定第三方行政区划资源。
 - `sql-parser`：命令 `sql.parse`，解析 SQL DDL 文本，不执行 SQL；输出文件名为 `<task-id>.<format>`。
 - `sql-select`：命令 `sql.select`，消费 `sql.parse` 生成的 JSON、CSV、XLSX 字段清单并生成 SELECT 文本。
@@ -165,8 +167,7 @@ Runtime 只将脱敏参数写入任务清单和 SQLite。执行请求仍可携�
 
 - UI 是 Runtime 的展示层，不是第二套业务层。
 - 保护的是 Runtime/SDK/Result 契约，不是当前 GUI 的布局、颜色或组件。
-- 当前旧 UI 可以整体重做。
-- 推荐以“工具目录 → 执行工作区 → 任务详情/历史”为主路径。
+- 桌面端沿用 PySide6，主路径为“工具目录 → 命令配置 → 执行 → 任务详情/历史”。目录使用 Runtime 的 `list_catalog_entries()`。主题和目录偏好存入桌面 QSettings，布局、图标和动效只影响展示层。参见 [桌面界面设计](DESIGN.md#30-桌面界面与交互)。
 - 每个任务都要有 Loading、Empty、Success、Warning、Error、Cancelled 等明确状态；状态不能只用颜色表达。
 - 复杂参数由 Schema 驱动；高级参数和原始日志按需展开。
 - GUI 必须展示任务 ID、插件版本、脱敏参数、输出文件和错误建议。
@@ -247,14 +248,15 @@ Runtime 只将脱敏参数写入任务清单和 SQLite。执行请求仍可携�
 
 ## 15. 多格式工具的已实现边界
 
-- 官方目录新增 data-preview、data-compare、schema-diff、data-check；当前合计8插件9命令；旧版 Office 转换已撤除。构建hook自动收录目录，CI独立插件ZIP列表同步。
+- 官方目录共 9 个插件、10 条命令。旧版 Office 转换已撤除。构建钩子自动收录目录，新增插件时同步检查 CI 的独立插件 ZIP 列表。
 - 公共SDK新增 read_dataset/normalize_dataset，在testbox.tabular实现：CSV/TSV、分隔TXT（可多字符列/记录分隔）、JSON对象/对象数组/JSONL、XLSX/XLSM、SQL全文载体；默认严格文本，不修改来源。可显式编码、表头、Sheet、数据路径、列映射/trim/casefold/null/types，decimal精确文本+类型元数据。Excel沿用可选openpyxl，不计算公式或运行宏。资源超限失败，不返回截断数据声称complete。
 - 数据结构统一columns/rows/locations/format/warnings/complete，保留缺失/null区别；字符串长度限制按解码内容，嵌套值按序列化规模限制。拒绝重复表头/JSON键、非有限值、引号不闭合/不齐列；共享读取默认跳过空白记录，可显式关闭。
 - x-preview为Schema展示元数据，通用GUI面板通过真实异步Runtime/Host预览，不自行解析；配置同步正式表单，源/配置变化旧结果失效；预览留真实任务和样本产物，不替代完整比较。
 - data.compare按位置/主键/多重集合，支持容差与明细上限；data.check声明式8类规则；数据差异/质量error仍可任务success，分别用equal/passed判断。sql.diff/sql.preview有限语法分析，不执行SQL；unknown不允许报告equal，使用equal/different/inconclusive业务结论。
-- 暂无旧XLS、固定宽TXT、XML、批量多Sheet/目录、任意日期格式、完整SQL语义或自动清洗。Windows原生安装/增量更新/回滚本阶段用户要求跳过，配置存在不代表通过。
+- `testbox.tabular` 支持按字符或字节读取定宽 TXT。`testbox.dataset_batch` 组织多文件和多工作表任务。GUI 可添加文件夹当前层的数据文件。缺失或冲突配对不可误报一致。详细约束见 [需求第 14 节](REQUIREMENT.md#14-固定宽度与批量处理)。
+- 暂不支持旧 XLS、XML、任意日期格式、完整 SQL 语义和自动清洗。Windows 原生安装、增量更新和回滚需另行验收。
 
-新增插件使用新增SDK能力，manifest Core兼容下限为1.0.16；预览传输单元格有界显示，完整采样保留在JSON产物。文本location含row（物理行）和record（解析记录序号），SQL另含单元格内位置。
+`data-preview`、`data-compare`、`data-check`、`schema-diff` 和 `code-value-check` 的清单声明 Core 兼容范围为 `>=1.0.23,<2.0`。预览限制单元格展示长度，完整采样保留在 JSON 产物。文本 location 含 row（物理行）和 record（解析记录序号），SQL 另含单元格内位置。
 
 ## 17. 已撤除能力与通用输入策略
 

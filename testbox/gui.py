@@ -44,6 +44,7 @@ def _qt():
 
 QtCore, QtGui, QtWidgets = _qt()
 from testbox.gui_files import FileDialog
+from testbox.gui_controls import ScopeBar, disclosure_button, motion_enabled, tool_mark, tool_pixmap
 from testbox.gui_theme import THEME_LABELS, apply_theme, navigation_icon, read_theme, theme_color
 
 
@@ -995,8 +996,7 @@ class DataMockForm(QtWidgets.QWidget):
         for page in self.mode_pages:
             layout.addWidget(page)
 
-        output_toggle = QtWidgets.QPushButton("高级设置")
-        output_toggle.setCheckable(True)
+        output_toggle = disclosure_button("高级设置")
         layout.addWidget(output_toggle, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
         output_box = QtWidgets.QWidget()
         output_form = QtWidgets.QFormLayout(output_box)
@@ -1343,7 +1343,18 @@ class DynamicSchemaForm(QtWidgets.QWidget):
         for key, label in choices:
             if key in keys:
                 selector.addItem(label, key)
-        layout.addWidget(selector, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
+        row = QtWidgets.QHBoxLayout()
+        caption = QtWidgets.QLabel(group.title())
+        caption.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        caption.setObjectName("panelTitle")
+        caption.setBuddy(selector)
+        group.setAccessibleName(group.title())
+        group.setTitle("")
+        group.setObjectName("inputGroup")
+        row.addWidget(caption)
+        row.addStretch()
+        row.addWidget(selector)
+        layout.addLayout(row)
         for key in keys:
             layout.addWidget(self._create_field_widget(key, properties[key], False, show_label=False))
         if source.get("text") in keys:
@@ -1394,15 +1405,11 @@ class DynamicSchemaForm(QtWidgets.QWidget):
             adv_container = QtWidgets.QWidget()
             adv_container.setObjectName("cardPanel")
             adv_layout = QtWidgets.QVBoxLayout(adv_container)
-            adv_layout.setContentsMargins(14, 12, 14, 14)
+            adv_layout.setContentsMargins(10, 4, 10, 4)
             adv_layout.setSpacing(10)
 
             # 折叠切换按钮
-            self.adv_toggle_btn = QtWidgets.QPushButton("高级设置")
-            self.adv_toggle_btn.setObjectName("secondaryButton")
-            self.adv_toggle_btn.setCheckable(True)
-            self.adv_toggle_btn.setChecked(False)
-
+            self.adv_toggle_btn = disclosure_button("高级设置")
             self.adv_content_widget = QtWidgets.QWidget()
             adv_fields_layout = QtWidgets.QVBoxLayout(self.adv_content_widget)
             adv_fields_layout.setContentsMargins(0, 8, 0, 0)
@@ -1413,17 +1420,13 @@ class DynamicSchemaForm(QtWidgets.QWidget):
                 adv_fields_layout.addWidget(w)
 
             self.adv_content_widget.setVisible(False)
-            self.adv_toggle_btn.toggled.connect(self._on_toggle_advanced)
+            self.adv_toggle_btn.toggled.connect(self.adv_content_widget.setVisible)
 
             adv_layout.addWidget(self.adv_toggle_btn)
             adv_layout.addWidget(self.adv_content_widget)
             main_layout.addWidget(adv_container)
 
         main_layout.addStretch()
-
-    def _on_toggle_advanced(self, checked: bool):
-        self.adv_content_widget.setVisible(checked)
-        self.adv_toggle_btn.setText("收起高级设置" if checked else "高级设置")
 
     def _file_filter(self, key: str, spec: dict[str, Any], *, multiple: bool = False) -> str:
         # Schema hints take precedence; array item hints are supported too.
@@ -1853,9 +1856,14 @@ class ToolCardWidget(QtWidgets.QFrame):
         )
         self.open_btn.clicked.connect(lambda: self.clicked.emit(self.command_name))
 
-        content = QtWidgets.QVBoxLayout(self.open_btn)
-        content.setContentsMargins(16, 13, 55, 13)
-        content.setSpacing(5)
+        body = QtWidgets.QHBoxLayout(self.open_btn)
+        body.setContentsMargins(15, 12, 49, 12)
+        body.setSpacing(13)
+        body.addWidget(tool_mark(self.command_name, max(42, self.fontMetrics().height() * 2)))
+        content = QtWidgets.QVBoxLayout()
+        content.setSpacing(4)
+        content.setAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter)
+        body.addLayout(content, 1)
         labels = [("toolCardTitle", entry["command_display_name"])]
         if entry["description"]:
             labels.append(("toolCardDesc", entry["description"]))
@@ -1868,7 +1876,6 @@ class ToolCardWidget(QtWidgets.QFrame):
             label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
             label.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             content.addWidget(label)
-        content.addStretch()
         card_layout.addWidget(self.open_btn, 0, 0)
 
         self.favorite_btn = QtWidgets.QPushButton()
@@ -1878,8 +1885,8 @@ class ToolCardWidget(QtWidgets.QFrame):
         self.set_favorite(favorite)
         self.favorite_btn.clicked.connect(lambda: self.favoriteToggled.emit(self.identity))
         favorite_layout = QtWidgets.QHBoxLayout()
-        favorite_layout.setContentsMargins(0, 10, 10, 0)
-        favorite_layout.addWidget(self.favorite_btn, 0, QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignRight)
+        favorite_layout.setContentsMargins(0, 0, 9, 0)
+        favorite_layout.addWidget(self.favorite_btn, 0, QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignRight)
         card_layout.addLayout(favorite_layout, 0, 0)
 
     def set_favorite(self, favorite):
@@ -1919,45 +1926,51 @@ class ToolCatalogView(QtWidgets.QWidget):
         header_box.addWidget(title_lbl)
         header_box.addStretch()
 
+        self.search_input = QtWidgets.QLineEdit()
+        self.search_input.setObjectName("toolSearch")
+        self.search_input.setPlaceholderText("搜索工具")
+        self.search_input.setAccessibleName("搜索工具")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.setMaximumWidth(310)
+        self.search_icon = self.search_input.addAction(
+            navigation_icon("search"), QtWidgets.QLineEdit.ActionPosition.LeadingPosition
+        )
+        self.search_input.textChanged.connect(self._filter_cards)
+        header_box.addWidget(self.search_input, 2)
+        self.find_shortcut = QtGui.QShortcut(QtGui.QKeySequence.StandardKey.Find, self)
+        self.find_shortcut.setContext(QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.find_shortcut.activated.connect(self.search_input.setFocus)
+        self.find_shortcut.activated.connect(self.search_input.selectAll)
         self.refresh_btn = QtWidgets.QPushButton("刷新目录")
-        self.refresh_btn.setObjectName("secondaryButton")
+        self.refresh_btn.setObjectName("quietButton")
+        self.refresh_btn.setIcon(navigation_icon("refresh"))
         self.refresh_btn.setToolTip("重新扫描本地插件")
         self.refresh_btn.clicked.connect(self._rescan_tools)
         header_box.addWidget(self.refresh_btn)
         layout.addLayout(header_box)
 
-        self.mode_tabs = QtWidgets.QTabBar()
+        filter_bar = QtWidgets.QHBoxLayout()
+        self.mode_tabs = ScopeBar()
         self.mode_tabs.setObjectName("catalogTabs")
-        self.mode_tabs.setDrawBase(False)
         self.mode_tabs.setAccessibleName("目录视图")
         for title in ("全部", "收藏", "最近使用"):
             self.mode_tabs.addTab(title)
         self.mode_tabs.currentChanged.connect(self._filter_cards)
-        layout.addWidget(self.mode_tabs)
+        filter_bar.addWidget(self.mode_tabs)
+        filter_bar.addStretch()
         self.preference_notice = QtWidgets.QLabel()
         self.preference_notice.setObjectName("mutedText")
         self.preference_notice.setWordWrap(True)
         self.preference_notice.setTextFormat(QtCore.Qt.TextFormat.PlainText)
-        layout.addWidget(self.preference_notice)
-
-        filter_bar = QtWidgets.QHBoxLayout()
-        filter_bar.setSpacing(10)
-
-        self.search_input = QtWidgets.QLineEdit()
-        self.search_input.setPlaceholderText("搜索工具")
-        self.search_input.setAccessibleName("搜索工具")
-        self.search_input.setClearButtonEnabled(True)
-        self.search_input.textChanged.connect(self._filter_cards)
-        filter_bar.addWidget(self.search_input, 2)
-
         self.category_combo = QtWidgets.QComboBox()
         self.category_combo.setAccessibleName("工具分类")
         self.category_combo.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.category_combo.setMinimumContentsLength(7)
         self.category_combo.addItem("全部分类", None)
         self.category_combo.currentIndexChanged.connect(self._filter_cards)
-        filter_bar.addWidget(self.category_combo, 1)
+        filter_bar.addWidget(self.category_combo)
         layout.addLayout(filter_bar)
+        layout.addWidget(self.preference_notice)
 
         self.unavailable_label = QtWidgets.QLabel("")
         self.unavailable_label.setObjectName("mutedText")
@@ -1975,7 +1988,9 @@ class ToolCatalogView(QtWidgets.QWidget):
         scroll_layout = QtWidgets.QVBoxLayout(self.cards_container)
         scroll_layout.setContentsMargins(0, 0, 2, 0)
         self.cards_layout = QtWidgets.QGridLayout()
-        self.cards_layout.setSpacing(10)
+        self.cards_layout.setHorizontalSpacing(16)
+        self.cards_layout.setVerticalSpacing(10)
+        self._ordered_items = []
         scroll_layout.addLayout(self.cards_layout)
         scroll_layout.addStretch()
         self._card_columns = 1
@@ -2031,20 +2046,37 @@ class ToolCatalogView(QtWidgets.QWidget):
         tile_width = max(280, 32 * self.fontMetrics().averageCharWidth())
         scrollbar_width = self.style().pixelMetric(QtWidgets.QStyle.PixelMetric.PM_ScrollBarExtent)
         available = event.size().width() - margins.left() - margins.right() - scrollbar_width
-        columns = 2 if available >= 2 * tile_width + self.cards_layout.spacing() else 1
+        columns = 2 if available >= 2 * tile_width + self.cards_layout.horizontalSpacing() else 1
         if columns != self._card_columns:
-            widgets = [self.cards_layout.itemAt(i).widget() for i in range(self.cards_layout.count())]
             self._card_columns = columns
-            self._layout_cards(widgets)
+            self._layout_cards(self._ordered_items)
 
     def _layout_cards(self, widgets: list[QtWidgets.QWidget]):
         while self.cards_layout.count():
             self.cards_layout.takeAt(0)
+        self._ordered_items = widgets
         columns = self._card_columns
         self.cards_layout.setColumnStretch(0, 1)
         self.cards_layout.setColumnStretch(1, 1 if columns == 2 else 0)
         row = column = 0
-        for widget in widgets:
+        # Pair neighboring single-tool groups without changing keyboard order.
+        index = 0
+        while index < len(widgets):
+            widget = widgets[index]
+            if (columns == 2 and widget.objectName() == "catalogHeading"
+                    and index + 3 < len(widgets)
+                    and isinstance(widgets[index + 1], ToolCardWidget)
+                    and widgets[index + 2].objectName() == "catalogHeading"
+                    and isinstance(widgets[index + 3], ToolCardWidget)
+                    and (index + 4 == len(widgets) or not isinstance(widgets[index + 4], ToolCardWidget))):
+                row += int(bool(column))
+                for offset in range(4):
+                    self.cards_layout.addWidget(widgets[index + offset], row + offset % 2, offset // 2)
+                row += 2
+                column = 0
+                index += 4
+                continue
+            index += 1
             if isinstance(widget, ToolCardWidget):
                 self.cards_layout.addWidget(widget, row, column)
                 column += 1
@@ -2072,6 +2104,7 @@ class ToolCatalogView(QtWidgets.QWidget):
             widget.hide()
             widget.deleteLater()
         self._decorations.clear()
+        self._ordered_items = []
 
     def _notice(self):
         message = "\n".join(filter(None, (self.preferences.warning, self._group_warning)))
@@ -2209,7 +2242,7 @@ class ToolCatalogView(QtWidgets.QWidget):
                 items.append(self._heading(self.category_labels[entry['category']], 'catalogHeading'))
                 last_category = entry['category']
             if mode != 2 and group != last_plugin:
-                if group_counts[group] > 1:
+                if group_counts[group] > 1 and entry["source"] != "bundled":
                     items.append(self._heading(
                         f"{entry['plugin_display_name']} · {entry['plugin_name']} v{entry['plugin_version']}",
                         "catalogPluginHeading",
@@ -2289,7 +2322,7 @@ class CommandDetailFormView(QtWidgets.QWidget):
         main_layout.setSpacing(14)
 
         self.back_btn = QtWidgets.QPushButton("‹ 工具目录")
-        self.back_btn.setObjectName("secondaryButton")
+        self.back_btn.setObjectName("backButton")
         self.back_btn.clicked.connect(self.backToCatalog.emit)
         main_layout.addWidget(self.back_btn, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
 
@@ -2297,22 +2330,32 @@ class CommandDetailFormView(QtWidgets.QWidget):
         self.cmd_title_lbl.setObjectName("pageTitle")
         self.cmd_title_lbl.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.cmd_title_lbl.setWordWrap(True)
-        main_layout.addWidget(self.cmd_title_lbl)
+        heading = QtWidgets.QHBoxLayout()
+        heading.setSpacing(14)
+        self.command_mark = QtWidgets.QLabel()
+        heading.addWidget(self.command_mark)
+        heading_text = QtWidgets.QVBoxLayout()
+        heading_text.setSpacing(3)
+        heading_text.addWidget(self.cmd_title_lbl)
+        heading.addLayout(heading_text, 1)
+        main_layout.addLayout(heading)
 
         self.info_desc_lbl = QtWidgets.QLabel()
         self.info_desc_lbl.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.info_desc_lbl.setWordWrap(True)
         self.info_desc_lbl.setObjectName("mutedText")
-        main_layout.addWidget(self.info_desc_lbl)
+        heading_text.addWidget(self.info_desc_lbl)
 
         self.form_scroll = QtWidgets.QScrollArea()
         self.form_scroll.setWidgetResizable(True)
-        self.form_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.form_scroll.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.form_scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
 
         self.form_container = QtWidgets.QWidget()
         self.form_container_layout = QtWidgets.QVBoxLayout(self.form_container)
-        self.form_container_layout.setContentsMargins(0, 0, 0, 0)
+        self.form_container_layout.setContentsMargins(0, 0, 6, 4)
+        self.form_container_layout.setSpacing(12)
+        self.form_container_layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
         self.form_container_layout.setSizeConstraint(QtWidgets.QLayout.SizeConstraint.SetMinimumSize)
         self.form_scroll.setWidget(self.form_container)
 
@@ -2331,7 +2374,7 @@ class CommandDetailFormView(QtWidgets.QWidget):
         action_bar.setSpacing(12)
 
         self.reset_btn = QtWidgets.QPushButton("重置")
-        self.reset_btn.setObjectName("secondaryButton")
+        self.reset_btn.setObjectName("quietButton")
         self.reset_btn.clicked.connect(self._reset_form)
         action_bar.addWidget(self.reset_btn)
 
@@ -2339,6 +2382,7 @@ class CommandDetailFormView(QtWidgets.QWidget):
 
         self.submit_btn = QtWidgets.QPushButton("运行")
         self.submit_btn.setObjectName("primaryButton")
+        self.submit_btn.setMinimumWidth(116)
         self.submit_btn.clicked.connect(self._on_submit)
         action_bar.addWidget(self.submit_btn)
 
@@ -2351,6 +2395,8 @@ class CommandDetailFormView(QtWidgets.QWidget):
 
     def load_command(self, command_name: str, preset_params: dict | None = None):
         self.current_command = command_name
+        self.command_mark.setPixmap(tool_pixmap(command_name, max(48, self.fontMetrics().height() * 2)))
+        self.form_scroll.verticalScrollBar().setValue(0)
         self._set_form_feedback()
         self.submit_btn.setEnabled(False)
         if self.preview_panel is not None:
@@ -2382,6 +2428,7 @@ class CommandDetailFormView(QtWidgets.QWidget):
 
         try:
             self.form_widget = DataMockForm(self.current_schema, runtime=self.runtime, runtime_root=self.runtime_root) if command_name == "data.mock" else DynamicSchemaForm(self.current_schema, command_name=command_name)
+            self.form_widget.setSizePolicy(QtWidgets.QSizePolicy.Policy.Preferred, QtWidgets.QSizePolicy.Policy.Maximum)
             self.form_container_layout.addWidget(self.form_widget)
             if preset_params:
                 self.form_widget.set_values(preset_params)
@@ -2462,8 +2509,8 @@ class RunningWorkspaceView(QtWidgets.QWidget):
 
     def _init_ui(self):
         layout = QtWidgets.QVBoxLayout(self)
-        layout.setContentsMargins(32, 28, 32, 28)
-        layout.setSpacing(20)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(14)
 
         title_lbl = QtWidgets.QLabel("执行工作区")
         title_lbl.setObjectName("pageTitle")
@@ -2477,9 +2524,13 @@ class RunningWorkspaceView(QtWidgets.QWidget):
         card_layout.setSpacing(16)
 
         status_bar = QtWidgets.QHBoxLayout()
+        status_bar.setSpacing(14)
+        self.command_mark = QtWidgets.QLabel()
+        status_bar.addWidget(self.command_mark)
         status_text_box = QtWidgets.QVBoxLayout()
         self.status_title_lbl = QtWidgets.QLabel("任务正在运行中")
         self.status_title_lbl.setObjectName("runningTitle")
+        self.status_title_lbl.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.status_desc_lbl = QtWidgets.QLabel("任务处于等待执行或运行中（PENDING / RUNNING），正在等待插件返回。")
         self.status_desc_lbl.setObjectName("mutedText")
         self.status_desc_lbl.setWordWrap(True)
@@ -2522,7 +2573,8 @@ class RunningWorkspaceView(QtWidgets.QWidget):
         params_layout = QtWidgets.QVBoxLayout(params_group)
         self.params_preview_txt = QtWidgets.QPlainTextEdit()
         self.params_preview_txt.setReadOnly(True)
-        self.params_preview_txt.setFixedHeight(140)
+        self.params_preview_txt.setMinimumHeight(68)
+        self.params_preview_txt.setMaximumHeight(140)
         self.params_preview_txt.setObjectName("codeOutput")
         params_layout.addWidget(self.params_preview_txt)
         card_layout.addWidget(params_group)
@@ -2531,13 +2583,7 @@ class RunningWorkspaceView(QtWidgets.QWidget):
         layout.addStretch()
 
     def _update_progress_motion(self):
-        style_hints = QtWidgets.QApplication.styleHints()
-        hints = style_hints.accessibility() if hasattr(style_hints, "accessibility") else None
-        if hints is not None and hasattr(hints, "motionPreference"):
-            animate = hints.motionPreference() != QtCore.Qt.MotionPreference.ReducedMotion
-        else:
-            animate = self.style().styleHint(QtWidgets.QStyle.StyleHint.SH_Widget_Animation_Duration) > 0
-        self.progress_bar.setVisible(animate)
+        self.progress_bar.setVisible(motion_enabled(self))
 
     def _request_cancel(self):
         self.cancel_btn.setEnabled(False)
@@ -2548,6 +2594,7 @@ class RunningWorkspaceView(QtWidgets.QWidget):
     def start_running(self, command: str, params: dict, manifest: Any):
         self.cancel_btn.setEnabled(True)
         self._update_progress_motion()
+        self.command_mark.setPixmap(tool_pixmap(command, 48))
         self.status_title_lbl.setText("任务进行中")
         self.status_desc_lbl.setText("正在等待插件返回结果。")
         self.lbl_cmd.setText(command)
@@ -2593,7 +2640,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
         # 顶部返回与操作条
         top_bar = QtWidgets.QHBoxLayout()
         self.btn_back = QtWidgets.QPushButton("‹ 任务历史")
-        self.btn_back.setObjectName("secondaryButton")
+        self.btn_back.setObjectName("backButton")
         self.btn_back.clicked.connect(self.backToHistory.emit)
         top_bar.addWidget(self.btn_back)
 
@@ -2614,10 +2661,25 @@ class TaskResultDetailView(QtWidgets.QWidget):
 
         main_layout.addLayout(top_bar)
 
-        self.title_task_id_lbl = QtWidgets.QLabel("任务详情")
-        self.title_task_id_lbl.setObjectName("pageTitle")
-        self.title_task_id_lbl.setWordWrap(True)
-        main_layout.addWidget(self.title_task_id_lbl)
+        heading = QtWidgets.QHBoxLayout()
+        heading.setSpacing(14)
+        self.command_mark = QtWidgets.QLabel()
+        heading.addWidget(self.command_mark)
+        headings = QtWidgets.QVBoxLayout()
+        headings.setSpacing(3)
+        self.result_title = QtWidgets.QLabel("任务详情")
+        self.result_title.setObjectName("pageTitle")
+        self.title_task_id_lbl = QtWidgets.QLabel()
+        self.title_task_id_lbl.setObjectName("mutedText")
+        self.title_task_id_lbl.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.TextSelectableByMouse | QtCore.Qt.TextInteractionFlag.TextSelectableByKeyboard
+        )
+        for label in (self.result_title, self.title_task_id_lbl):
+            label.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+            label.setWordWrap(True)
+            headings.addWidget(label)
+        heading.addLayout(headings, 1)
+        main_layout.addLayout(heading)
 
         # 主滚动区域
         scroll = QtWidgets.QScrollArea()
@@ -2644,7 +2706,8 @@ class TaskResultDetailView(QtWidgets.QWidget):
         status_text_layout = QtWidgets.QVBoxLayout()
         status_text_layout.setSpacing(4)
         self.status_main_text = QtWidgets.QLabel("任务执行成功")
-        self.status_main_text.setStyleSheet("font-size: 16px; font-weight: 700;")
+        self.status_main_text.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.status_main_text.setWordWrap(True)
         self.status_sub_text = QtWidgets.QLabel("")
         self.status_sub_text.setObjectName("mutedText")
         self.status_sub_text.setTextFormat(QtCore.Qt.TextFormat.PlainText)
@@ -2676,7 +2739,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
         banner_layout.addLayout(status_text_layout, 1)
 
         self.duration_lbl = QtWidgets.QLabel("耗时: -")
-        self.duration_lbl.setObjectName("tagLabelMuted")
+        self.duration_lbl.setObjectName("mutedText")
         banner_layout.addWidget(self.duration_lbl)
 
         self.content_layout.addWidget(self.status_banner)
@@ -2692,7 +2755,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.meta_finished_lbl = QtWidgets.QLabel("-")
         self.meta_workspace_lbl = QtWidgets.QLabel("-")
         self.meta_workspace_lbl.setWordWrap(True)
-        self.btn_open_workspace = QtWidgets.QPushButton("📂 打开工作区")
+        self.btn_open_workspace = QtWidgets.QPushButton("打开工作区")
         self.btn_open_workspace.setObjectName("smallButton")
         self.btn_open_workspace.clicked.connect(self._open_workspace)
 
@@ -2745,7 +2808,9 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.content_layout.addWidget(self.warnings_box)
 
         # 5. 输出文件列表卡片 (Output Files)
-        self.files_box = QtWidgets.QGroupBox("产物")
+        self.files_box = QtWidgets.QGroupBox()
+        self.files_box.setAccessibleName("产物")
+        self.files_box.setObjectName("inputGroup")
         files_box_layout = QtWidgets.QVBoxLayout(self.files_box)
         files_box_layout.setContentsMargins(14, 14, 14, 14)
         files_box_layout.setSpacing(10)
@@ -2753,7 +2818,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
         # 产物操作工具条（多产物时提供一键 ZIP 打包下载）
         self.files_toolbar = QtWidgets.QHBoxLayout()
         self.files_count_lbl = QtWidgets.QLabel("共 0 个产物文件")
-        self.files_count_lbl.setObjectName("mutedText")
+        self.files_count_lbl.setObjectName("panelTitle")
         self.files_toolbar.addWidget(self.files_count_lbl)
         self.files_toolbar.addStretch()
 
@@ -2767,13 +2832,18 @@ class TaskResultDetailView(QtWidgets.QWidget):
 
         self.files_table = QtWidgets.QTableWidget(0, 4)
         self.files_table.verticalHeader().setVisible(False)
+        self.files_table.horizontalHeader().setDefaultAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignLeft)
         self.files_table.setHorizontalHeaderLabels(["文件名", "相对路径", "文件大小", "操作"])
         self.files_table.horizontalHeader().setStretchLastSection(False)
-        self.files_table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        self.files_table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
         self.files_table.horizontalHeader().setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.Stretch)
         self.files_table.horizontalHeader().setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
         self.files_table.horizontalHeader().setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
-        self.files_table.setFixedHeight(150)
+        self.files_table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.files_table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+        self.files_table.setShowGrid(False)
+        self.files_table.setAlternatingRowColors(True)
+        self.files_table.verticalHeader().setDefaultSectionSize(max(44, self.fontMetrics().height() + 20))
         files_box_layout.addWidget(self.files_table)
 
         self.files_empty_lbl = QtWidgets.QLabel("本任务未产生输出文件。")
@@ -2784,8 +2854,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.content_layout.addWidget(self.files_box)
 
         # 6. 任务结果数据摘要 (Data Summary)
-        details_toggle = QtWidgets.QPushButton("任务详情与参数")
-        details_toggle.setCheckable(True)
+        details_toggle = disclosure_button("任务详情与参数")
         self.content_layout.addWidget(details_toggle, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
         self.content_layout.addWidget(self.task_meta_box)
         self.data_summary_box = QtWidgets.QGroupBox("结构化结果")
@@ -2812,16 +2881,11 @@ class TaskResultDetailView(QtWidgets.QWidget):
 
         # 8. 任务报告与执行日志折叠 (Report & Logs)
         logs_container = QtWidgets.QWidget()
-        logs_container.setObjectName("cardPanel")
         logs_layout = QtWidgets.QVBoxLayout(logs_container)
-        logs_layout.setContentsMargins(14, 12, 14, 12)
+        logs_layout.setContentsMargins(0, 0, 0, 0)
         logs_layout.setSpacing(8)
 
-        self.btn_toggle_logs = QtWidgets.QPushButton("▸ 报告与日志")
-        self.btn_toggle_logs.setObjectName("secondaryButton")
-        self.btn_toggle_logs.setCheckable(True)
-        self.btn_toggle_logs.setChecked(False)
-
+        self.btn_toggle_logs = disclosure_button("报告与日志")
         self.logs_content_widget = QtWidgets.QWidget()
         logs_inner_layout = QtWidgets.QVBoxLayout(self.logs_content_widget)
         logs_inner_layout.setContentsMargins(0, 8, 0, 0)
@@ -2844,10 +2908,8 @@ class TaskResultDetailView(QtWidgets.QWidget):
         logs_inner_layout.addWidget(self.log_txt)
 
         self.logs_content_widget.setVisible(False)
-        self.btn_toggle_logs.toggled.connect(lambda c: self.logs_content_widget.setVisible(c))
-        self.btn_toggle_logs.toggled.connect(lambda c: self.btn_toggle_logs.setText("▾ 报告与日志" if c else "▸ 报告与日志"))
-
-        logs_layout.addWidget(self.btn_toggle_logs)
+        self.btn_toggle_logs.toggled.connect(self.logs_content_widget.setVisible)
+        logs_layout.addWidget(self.btn_toggle_logs, 0, QtCore.Qt.AlignmentFlag.AlignLeft)
         logs_layout.addWidget(self.logs_content_widget)
         self.content_layout.addWidget(logs_container)
 
@@ -2859,7 +2921,9 @@ class TaskResultDetailView(QtWidgets.QWidget):
         self.current_task_id = task_id
         self.current_result_obj = direct_result
         self.btn_open_sql_select.setVisible(False)
-        self.title_task_id_lbl.setText(f"任务详情: {task_id}")
+        self.title_task_id_lbl.setText(f"任务 ID  {task_id}")
+        self.result_title.setText("任务详情")
+        self.command_mark.hide()
 
         try:
             task_record = self.runtime.get_task(task_id) or {}
@@ -2880,6 +2944,16 @@ class TaskResultDetailView(QtWidgets.QWidget):
             bool(task_record.get("command")) and status not in {"PENDING", "RUNNING"}
         )
         self._render_task_metadata(task_record)
+        command = str(task_record.get("command") or "")
+        if command:
+            # A historical task can outlive the plugin or its version.
+            manifest = self.runtime.list_commands().get(command)
+            title = command
+            if manifest and manifest.name == task_record.get("plugin_name") and manifest.version == task_record.get("plugin_version"):
+                title = next((item.display_name or command for item in manifest.commands if item.name == command), command)
+            self.result_title.setText(title)
+            self.command_mark.setPixmap(tool_pixmap(command, 48))
+            self.command_mark.show()
 
         result_missing = False
         result_read_error: str | None = None
@@ -3134,7 +3208,7 @@ class TaskResultDetailView(QtWidgets.QWidget):
                 self.stat_failed_badge,
                 "tagLabelDanger" if failed_count > 0 else "tagLabelMuted",
             )
-            self.stat_fields_badge.setText(f"📊 涉及字段: {field_count}")
+            self.stat_fields_badge.setText(f"涉及字段: {field_count}")
             self._apply_style_id(self.stat_fields_badge, "tagLabelInfo")
             self.stats_row.setVisible(True)
         else:
@@ -3183,7 +3257,14 @@ class TaskResultDetailView(QtWidgets.QWidget):
                 )
                 self.status_icon_lbl.setText("!" if attention else "✓")
                 self.status_main_text.setText(outcome)
-                self.status_sub_text.setText(result_dict.get("message") or "")
+                metrics = {
+                    "data.compare": (("left_rows", "左侧 {} 行"), ("right_rows", "右侧 {} 行"),
+                                     ("matched_rows", "匹配 {} 行"), ("difference_count", "差异 {} 处")),
+                    "data.check": (("rows_checked", "检查 {} 行"), ("errors", "错误 {} 项"), ("warnings", "警告 {} 项")),
+                }
+                summary = "   ·   ".join(template.format(data[key]) for key, template in metrics.get(command, ())
+                                        if type(data.get(key)) is int)
+                self.status_sub_text.setText(summary or result_dict.get("message") or "")
                 self._apply_style_id(self.status_main_text, "statusWarning" if attention else "statusSuccess")
                 self._apply_style_id(self.status_banner, "statusBannerWarning" if attention else "statusBannerSuccess")
             elif has_warnings:
@@ -3266,9 +3347,14 @@ class TaskResultDetailView(QtWidgets.QWidget):
 
         self.files_table.setVisible(True)
         self.files_empty_lbl.setVisible(False)
-        self.files_count_lbl.setText(f"共 {len(files)} 个产物文件")
+        self.files_count_lbl.setText(f"产物文件 · {len(files)}")
         self.btn_export_zip.setVisible(True)
+        nested = any(Path(path).name != str(path) for path in files)
+        self.files_table.setColumnHidden(1, not nested)
         self.files_table.setRowCount(len(files))
+        height = self.files_table.horizontalHeader().sizeHint().height()
+        height += min(6, len(files)) * self.files_table.verticalHeader().defaultSectionSize()
+        self.files_table.setFixedHeight(height + 2 * self.files_table.frameWidth() + 4)
 
         workspace_path = self.current_task_info.get("workspace_path")
         output_root = (Path(workspace_path) / "output").resolve() if workspace_path else None
@@ -3492,15 +3578,19 @@ class TaskHistoryView(QtWidgets.QWidget):
         header.addWidget(refresh_btn)
         layout.addLayout(header)
 
-        filter_bar = QtWidgets.QHBoxLayout()
-        filter_bar.setSpacing(10)
+        self.filters = QtWidgets.QHBoxLayout()
+        self.filters.setSpacing(10)
+        task_filters = QtWidgets.QHBoxLayout()
+        type_filters = QtWidgets.QHBoxLayout()
+        self.filters.addLayout(task_filters, 3)
+        self.filters.addLayout(type_filters, 2)
 
         self.search_input = QtWidgets.QLineEdit()
         self.search_input.setPlaceholderText("搜索任务 ID")
         self.search_input.setAccessibleName("搜索任务 ID")
         self.search_input.setClearButtonEnabled(True)
         self.search_input.textChanged.connect(self._on_filter_changed)
-        filter_bar.addWidget(self.search_input, 2)
+        task_filters.addWidget(self.search_input, 2)
 
         self.status_combo = QtWidgets.QComboBox()
         self.status_combo.addItem("全部状态", None)
@@ -3510,26 +3600,35 @@ class TaskHistoryView(QtWidgets.QWidget):
         self.status_combo.addItem("失败（FAILED）", "FAILED")
         self.status_combo.addItem("已取消（CANCELLED）", "CANCELLED")
         self.status_combo.addItem("异常中断（ABANDONED）", "ABANDONED")
+        self.status_combo.setAccessibleName("任务状态")
         self.status_combo.currentIndexChanged.connect(self._on_filter_changed)
-        filter_bar.addWidget(self.status_combo, 1)
+        task_filters.addWidget(self.status_combo, 1)
 
         self.command_combo = QtWidgets.QComboBox()
         self.command_combo.addItem("全部命令", None)
         self.command_combo.currentIndexChanged.connect(self._on_filter_changed)
-        filter_bar.addWidget(self.command_combo, 1)
+        type_filters.addWidget(self.command_combo, 1)
 
         self.time_combo = QtWidgets.QComboBox()
         self.time_combo.addItem("全部时间", None)
         self.time_combo.addItem("最近 24 小时", 1)
         self.time_combo.addItem("最近 7 天", 7)
         self.time_combo.addItem("最近 30 天", 30)
+        self.time_combo.setAccessibleName("任务时间")
+        self.command_combo.setAccessibleName("任务命令")
+        for combo in (self.status_combo, self.command_combo, self.time_combo):
+            combo.setSizeAdjustPolicy(QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(4)
+            combo.currentTextChanged.connect(combo.setToolTip)
         self.time_combo.currentIndexChanged.connect(self._on_filter_changed)
-        filter_bar.addWidget(self.time_combo, 1)
-        layout.addLayout(filter_bar)
+        type_filters.addWidget(self.time_combo, 1)
+        layout.addLayout(self.filters)
 
         self.table = QtWidgets.QTableWidget(0, 9)
         self.table.setObjectName("taskHistoryTable")
+        self.table.verticalHeader().setDefaultSectionSize(max(44, self.fontMetrics().height() + 18))
         self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setDefaultAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignLeft)
         self.table.setAlternatingRowColors(True)
         self.table.setShowGrid(False)
         self.table.setHorizontalHeaderLabels(
@@ -3639,6 +3738,16 @@ class TaskHistoryView(QtWidgets.QWidget):
         }
         return labels.get(status, status or "未知")
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # Keep status and both actions in view. The other fields remain in task details.
+        width = event.size().width() - 48
+        scale = max(1, self.fontMetrics().height() / 18)
+        direction = QtWidgets.QBoxLayout.Direction
+        self.filters.setDirection(direction.TopToBottom if width < 670 * scale else direction.LeftToRight)
+        for column, threshold in ((7, 1180), (2, 1010), (0, 810), (6, 640), (5, 560), (4, 470)):
+            self.table.setColumnHidden(column, width < threshold * scale)
+
     def populate_command_filter(self):
         current_cmd = self.command_combo.currentData()
         self.command_combo.blockSignals(True)
@@ -3734,13 +3843,16 @@ class TaskHistoryView(QtWidgets.QWidget):
         status = str(task.get("status", "")).upper()
 
         id_item = QtWidgets.QTableWidgetItem(task_id)
-        id_item.setFont(QtGui.QFont("monospace", 11))
+        id_item.setToolTip(task_id)
         self.table.setItem(row, 0, id_item)
-        self.table.setItem(row, 1, QtWidgets.QTableWidgetItem(command))
+        command_item = QtWidgets.QTableWidgetItem(command)
+        command_item.setToolTip(f"{command} · {task_id}")
+        self.table.setItem(row, 1, command_item)
         plugin_text = plugin_name if not plugin_version else f"{plugin_name} v{plugin_version}"
         self.table.setItem(row, 2, QtWidgets.QTableWidgetItem(plugin_text))
 
-        status_item = QtWidgets.QTableWidgetItem(self._status_label(status))
+        status_item = QtWidgets.QTableWidgetItem(self._status_label(status).split("（")[0])
+        status_item.setToolTip(self._status_label(status))
         token = {"SUCCEEDED": "success", "FAILED": "danger", "ABANDONED": "abandoned",
                  "RUNNING": "info", "PENDING": "info"}.get(status, "muted")
         status_item.setData(QtCore.Qt.ItemDataRole.UserRole, status)
@@ -3900,12 +4012,27 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
         header.addWidget(refresh_btn)
         layout.addLayout(header)
 
+        scroll = QtWidgets.QScrollArea()
+        scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        body = QtWidgets.QWidget()
+        scroll.setWidget(body)
+        layout.addWidget(scroll, 1)
+        content = QtWidgets.QVBoxLayout(body)
+        content.setContentsMargins(0, 0, 6, 0)
+        content.setSpacing(12)
+        content.setSizeConstraint(QtWidgets.QLayout.SizeConstraint.SetMinimumSize)
         available_group = QtWidgets.QGroupBox("可用插件")
         available_layout = QtWidgets.QVBoxLayout(available_group)
         self.plugins_table = QtWidgets.QTableWidget(0, 8)
         self.plugins_table.verticalHeader().setVisible(False)
+        self.plugins_table.horizontalHeader().setDefaultAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter | QtCore.Qt.AlignmentFlag.AlignLeft)
         self.plugins_table.setAlternatingRowColors(True)
         self.plugins_table.setShowGrid(False)
+        self.plugins_table.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.plugins_table.verticalHeader().setDefaultSectionSize(max(36, self.fontMetrics().height() + 14))
+        for column in (4, 5, 6):
+            self.plugins_table.hideColumn(column)
         self.plugins_table.setHorizontalHeaderLabels(
             ["插件名称", "版本", "分类", "命令列表", "能力", "Core 兼容", "路径", "来源"]
         )
@@ -3934,7 +4061,15 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
         self.available_error.setWordWrap(True)
         self.available_stack.addWidget(self.available_error)
         available_layout.addWidget(self.available_stack)
-        layout.addWidget(available_group, 2)
+        self.plugin_detail = QtWidgets.QLabel()
+        self.plugin_detail.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.plugin_detail.setWordWrap(True)
+        self.plugin_detail.setTextInteractionFlags(
+            QtCore.Qt.TextInteractionFlag.TextSelectableByMouse | QtCore.Qt.TextInteractionFlag.TextSelectableByKeyboard
+        )
+        self.plugin_detail.hide()
+        available_layout.addWidget(self.plugin_detail)
+        content.addWidget(available_group, 1)
 
         unavailable_group = QtWidgets.QGroupBox("不可用插件与 Schema / 兼容性问题")
         unavailable_layout = QtWidgets.QVBoxLayout(unavailable_group)
@@ -3952,7 +4087,7 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
         unavailable_empty.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.unavailable_stack.addWidget(unavailable_empty)
         unavailable_layout.addWidget(self.unavailable_stack)
-        layout.addWidget(unavailable_group, 1)
+        content.addWidget(unavailable_group)
 
         diagnostics_group = QtWidgets.QGroupBox("Runtime 只读诊断")
         diagnostics_layout = QtWidgets.QFormLayout(diagnostics_group)
@@ -3979,7 +4114,7 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
         boundary_note.setWordWrap(True)
         boundary_note.setObjectName("mutedText")
         diagnostics_layout.addRow("隔离边界:", boundary_note)
-        layout.addWidget(diagnostics_group)
+        content.addWidget(diagnostics_group)
 
         clean_box = QtWidgets.QGroupBox("高影响操作：工作区清理")
         clean_layout = QtWidgets.QHBoxLayout(clean_box)
@@ -3991,11 +4126,11 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
         self.date_picker.setDate(QtCore.QDate.currentDate())
         clean_layout.addWidget(self.date_picker)
         clean_layout.addStretch()
-        self.btn_clean = QtWidgets.QPushButton("🧹 执行清理")
+        self.btn_clean = QtWidgets.QPushButton("执行清理")
         self.btn_clean.setObjectName("secondaryButton")
         self.btn_clean.clicked.connect(self._on_clean_workspace)
         clean_layout.addWidget(self.btn_clean)
-        layout.addWidget(clean_box)
+        content.addWidget(clean_box)
 
         self.refresh_plugins()
 
@@ -4003,6 +4138,8 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
         self.refresh_plugins(rescan=True)
 
     def refresh_plugins(self, *, rescan=False):
+        self.plugins_table.clearSelection()
+        self.plugin_detail.hide()
         self.available_stack.setCurrentIndex(0)
         self.uninstall_btn.setEnabled(False)
         try:
@@ -4036,10 +4173,13 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
             return
 
         self.plugins_table.setRowCount(len(plugins))
+        row_height = self.plugins_table.verticalHeader().defaultSectionSize()
+        self.available_stack.setMinimumHeight(52 + min(9, len(plugins)) * row_height)
         for row, plugin in enumerate(plugins):
             details = self.runtime.inspect_plugin(plugin.name) or {}
-            name_item = QtWidgets.QTableWidgetItem(f"📦 {plugin.display_name or plugin.name}（{plugin.name}）")
+            name_item = QtWidgets.QTableWidgetItem(plugin.display_name or plugin.name)
             name_item.setData(QtCore.Qt.ItemDataRole.UserRole, details)
+            name_item.setToolTip(plugin.name)
             self.plugins_table.setItem(row, 0, name_item)
             self.plugins_table.setItem(row, 1, QtWidgets.QTableWidgetItem(plugin.version))
             category = f"{plugin.category_display_name or plugin.category}（{plugin.category}）"
@@ -4054,6 +4194,7 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
             self.plugins_table.setItem(row, 7, QtWidgets.QTableWidgetItem(SOURCE_LABELS.get(details.get("source"), "本地目录")))
         self.available_stack.setCurrentIndex(1 if plugins else 2)
 
+        self.unavailable_stack.setFixedHeight(150 if unavailable else 30)
         self.unavailable_table.setRowCount(len(unavailable))
         for row, item in enumerate(unavailable):
             self.unavailable_table.setItem(row, 0, QtWidgets.QTableWidgetItem(str(item.get("path", "-"))))
@@ -4075,6 +4216,14 @@ class PluginDiagnosticsView(QtWidgets.QWidget):
 
     def _on_plugin_selection_changed(self):
         details = self._selected_plugin_details()
+        self.plugin_detail.setVisible(bool(details))
+        if details:
+            row = self.plugins_table.selectedItems()[0].row()
+            lines = [str(details.get("name", ""))]
+            for column in (3, 4, 5, 6):
+                label = self.plugins_table.horizontalHeaderItem(column).text()
+                lines.append(f"{label}  {self.plugins_table.item(row, column).text()}")
+            self.plugin_detail.setText("\n".join(lines))
         self.uninstall_btn.setEnabled(bool(details and details.get("uninstallable")))
         if details and not details.get("uninstallable"):
             self.uninstall_btn.setToolTip("内置或只读插件不能卸载")
@@ -4330,8 +4479,8 @@ class MainWindow(QtWidgets.QMainWindow):
         sidebar = QtWidgets.QWidget()
         self.sidebar = sidebar
         sidebar.setObjectName("navSidebar")
-        sidebar.setMinimumWidth(162)
-        sidebar.setMaximumWidth(196)
+        sidebar.setMinimumWidth(178)
+        sidebar.setMaximumWidth(214)
         sidebar.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Preferred,
             QtWidgets.QSizePolicy.Policy.Expanding,
@@ -4345,8 +4494,10 @@ class MainWindow(QtWidgets.QMainWindow):
         brand_bar.setContentsMargins(6, 0, 0, 0)
         brand_bar.setSpacing(7)
         brand_icon = QtWidgets.QLabel()
-        brand_icon.setFixedSize(28, 28)
-        brand_icon.setPixmap(get_app_logo_pixmap(28))
+        brand_icon.setFixedSize(38, 38)
+        logo = get_app_logo_pixmap(76)
+        logo.setDevicePixelRatio(2)
+        brand_icon.setPixmap(logo)
         brand_title = QtWidgets.QLabel("TestBox")
         brand_title.setObjectName("brandTitle")
         brand_bar.addWidget(brand_icon)
@@ -4360,7 +4511,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.nav_list = QtWidgets.QListWidget()
         self.nav_list.setObjectName("nav")
         self.nav_list.setAccessibleName("主导航")
-        self.nav_list.setIconSize(QtCore.QSize(17, 17))
+        self.nav_list.setIconSize(QtCore.QSize(19, 19))
 
         self._add_nav_item("工具目录", 0)
         self._add_nav_item("任务历史", 4)
@@ -4434,7 +4585,7 @@ class MainWindow(QtWidgets.QMainWindow):
         item = QtWidgets.QListWidgetItem(text)
         item.setData(QtCore.Qt.ItemDataRole.UserRole, page_index)
         font_metrics = QtGui.QFontMetrics(QtWidgets.QApplication.font())
-        item.setSizeHint(QtCore.QSize(0, max(37, font_metrics.height() + 18)))
+        item.setSizeHint(QtCore.QSize(0, max(41, font_metrics.height() + 20)))
         self.nav_list.addItem(item)
         return item
 
@@ -4451,6 +4602,8 @@ class MainWindow(QtWidgets.QMainWindow):
     def set_theme(self, theme: str):
         apply_theme(QtWidgets.QApplication.instance(), theme)
         self._update_nav_icons()
+        self.page_catalog.refresh_btn.setIcon(navigation_icon("refresh"))
+        self.page_catalog.search_icon.setIcon(navigation_icon("search"))
         self.theme_settings.setValue("appearance/theme", theme)
         self.theme_settings.sync()
         if self.theme_settings.status() != QtCore.QSettings.Status.NoError:

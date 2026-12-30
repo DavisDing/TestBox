@@ -151,6 +151,43 @@ class GuiCatalogTests(unittest.TestCase):
         QtTest.QTest.mouseClick(nav.viewport(), left_button, pos=nav.visualItemRect(nav.item(0)).center())
         self.assertEqual(self.window.stack.currentIndex(), 0)
 
+    def test_scope_commits_on_release_and_respects_reduced_motion(self):
+        tabs = self.catalog.mode_tabs
+        target = tabs.tabRect(1).center()
+        left = QtCore.Qt.MouseButton.LeftButton
+        QtTest.QTest.mousePress(tabs, left, pos=target)
+        self.assertEqual(tabs.currentIndex(), 0)
+        QtTest.QTest.mouseRelease(tabs, left, pos=tabs.tabRect(2).center())
+        self.assertEqual(tabs.currentIndex(), 0)
+        with patch('testbox.gui_controls.motion_enabled', return_value=False):
+            QtTest.QTest.mouseClick(tabs, left, pos=target)
+            self.assertEqual(tabs.currentIndex(), 1)
+            self.assertEqual(tabs._position, 1)
+            self.assertFalse(tabs._timer.isActive())
+            QtTest.QTest.keyClick(tabs, QtCore.Qt.Key.Key_Right)
+            self.assertEqual(tabs.currentIndex(), 2)
+            self.assertEqual(tabs._position, 2)
+            self.assertEqual(self.catalog._catalog_state, 'empty_recent')
+
+    def test_scope_retarget_keeps_current_position_and_velocity(self):
+        tabs = self.catalog.mode_tabs
+        with patch('testbox.gui_controls.motion_enabled', return_value=True), \
+                patch('testbox.gui_controls.time.monotonic', return_value=10.0) as clock:
+            tabs.setCurrentIndex(2)
+            clock.return_value = 10.04
+            tabs._advance()
+            position, velocity = tabs._position, tabs._velocity
+            self.assertTrue(0 < position < 2)
+            self.assertGreater(velocity, 0)
+            tabs.setCurrentIndex(0)
+            self.assertEqual((tabs._position, tabs._velocity), (position, velocity))
+            clock.return_value = 10.22
+            tabs._advance()
+            self.assertLess(tabs._velocity, 0)
+            tabs.hide()
+            self.assertEqual((tabs._position, tabs._velocity), (0, 0))
+            self.assertFalse(tabs._timer.isActive())
+
     def test_refresh_preserves_filters_but_explicitly_rescans(self):
         self.catalog.search_input.setText('操作')
         self.catalog.category_combo.setCurrentIndex(self.catalog.category_combo.findData('custom-group'))

@@ -1,0 +1,6 @@
+{
+  "left": "docs/examples/orders.csv",
+  "right": "docs/examples/actual.csv",
+  "mode": "key",
+  "keys": ["订单号"]
+}

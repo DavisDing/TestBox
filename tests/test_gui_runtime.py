@@ -203,6 +203,49 @@ class GuiRuntimeTests(unittest.TestCase):
         self.window.navigate_to_task_result(task)
         self.assertEqual(self.window.page_result.status_main_text.text(), "数据质量未通过")
 
+    def test_compare_summary_and_narrow_history_actions(self):
+        samples = ROOT / "docs" / "examples"
+        task, result = self.window.runtime.run("data.compare", {
+            "left": str(samples / "orders.csv"), "right": str(samples / "actual.csv"),
+            "mode": "key", "keys": ["订单号"],
+        })
+        self.assertEqual(result.status, "success", result.message)
+        self.assertEqual(result.data["difference_count"], 2)
+        self.window.resize(760, 520)
+        self.window.switch_page(4)
+        self.app.processEvents()
+        table = self.window.page_history.table
+        self.assertFalse(table.isColumnHidden(3))
+        actions = table.cellWidget(0, 8)
+        self.assertTrue(table.viewport().rect().contains(actions.geometry()))
+        actions.findChildren(QtWidgets.QPushButton)[0].click()
+        self.app.processEvents()
+        view = self.window.page_result
+        self.assertEqual(view.current_task_id, task)
+        self.assertEqual(view.result_title.text(), "比对数据")
+        self.assertEqual(view.status_main_text.text(), "数据有差异")
+        self.assertIn("差异 2 处", view.status_sub_text.text())
+        self.assertTrue(view.files_table.isColumnHidden(1))
+        self.assertEqual(view.files_table.rowCount(), len(result.files))
+        view._render_files_table(task, ["nested/report.csv"])
+        self.assertFalse(view.files_table.isColumnHidden(1))
+        self.assertFalse(view.btn_export_zip.isEnabled())
+
+    def test_small_window_plugin_details_follow_selection_and_clear_on_rescan(self):
+        self.window.resize(760, 520)
+        self.window.switch_page(5)
+        self.app.processEvents()
+        view = self.window.page_diagnostics
+        table = view.plugins_table
+        self.assertGreater(table.viewport().height(), table.rowHeight(0))
+        table.selectRow(0)
+        self.assertTrue(view.plugin_detail.isVisible())
+        for column in (3, 4, 5, 6):
+            self.assertIn(table.item(0, column).text(), view.plugin_detail.text())
+        view.refresh_plugins(rescan=True)
+        self.assertTrue(view.plugin_detail.isHidden())
+        self.assertFalse(view.uninstall_btn.isEnabled())
+
     def test_legacy_rules_history_reruns_as_fields_without_losing_values(self):
         params = {"count": 2, "format": "json", "seed": 7, "rules": [{
             "name": "only", "generator": "constant", "options": {"value": "EXPECTED"},
